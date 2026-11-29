@@ -31,6 +31,7 @@ export type ManagedItem = {
   name: string;
   slug: string;
   categoryName: string;
+  categorySlug: string;
   basePriceCents: number | null;
   isAvailable: boolean;
   outOfStockUntil: Date | null;
@@ -53,7 +54,7 @@ export async function listForManager(): Promise<ManagedItem[]> {
       outOfStockUntil: true,
       description: true,
       imagePath: true,
-      category: { select: { name: true } },
+      category: { select: { name: true, slug: true } },
       priceChanges: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -67,6 +68,7 @@ export async function listForManager(): Promise<ManagedItem[]> {
     name: row.name,
     slug: row.slug,
     categoryName: row.category.name,
+    categorySlug: row.category.slug,
     basePriceCents: row.basePriceCents,
     isAvailable: row.isAvailable,
     outOfStockUntil: row.outOfStockUntil,

@@ -289,3 +289,56 @@ test("a customer cannot reach it, even signed in", async ({ page }) => {
     await prisma.user.deleteMany({ where: { email } });
   }
 });
+
+/**
+ * Reaching one dish out of fifty-six.
+ *
+ * The job this does is not "filtering a list" — it is getting to Pita Bread
+ * without scrolling past every platter, gyro and sandwich on a phone. So the
+ * test measures that: how far down the screen the dish he wants actually
+ * lands.
+ */
+test("narrows the menu to one section, and keeps him there after a save", async ({ page }) => {
+  const { slug } = who();
+  const before = await snapshot(slug);
+
+  try {
+    await signIn(page);
+    const rows = page.locator("li").filter({ has: page.getByLabel("Price in dollars") });
+    await expect(rows).toHaveCount(56);
+
+    // Every section is offered, with a count on it.
+    const bar = page.getByRole("navigation", { name: "Jump to a section" });
+    await expect(bar.getByRole("link", { name: /^All/ })).toBeVisible();
+    await expect(bar.getByRole("link", { name: /^Sides/ })).toBeVisible();
+
+    await bar.getByRole("link", { name: /^Sides/ }).click();
+    await page.waitForURL(/category=sides/);
+    await expect(rows).toHaveCount(12);
+
+    // The dish that used to be five screens down is now on the first one.
+    const pita = page.locator("li").filter({ has: page.getByText("Pita Bread", { exact: true }) }).first();
+    const box = await pita.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeLessThan(page.viewportSize()!.height);
+
+    // A section he is not looking at is genuinely gone, not merely hidden.
+    await expect(page.getByText("Chicken over Rice", { exact: true })).toHaveCount(0);
+
+    // Saving keeps him where he was working rather than dropping him at the
+    // top of the whole menu, which is what a form posting to "/admin" would do.
+    const target = page.locator("li").filter({ has: page.getByText(before.name, { exact: true }) }).first();
+    if (await target.count()) {
+      await target.getByLabel("Price in dollars").fill("3.21");
+      await target.getByRole("button", { name: /Save/, exact: false }).click();
+      await page.waitForTimeout(1200);
+      expect(new URL(page.url()).searchParams.get("category")).toBe("sides");
+    }
+
+    // An invented section falls back to everything rather than an empty page.
+    await page.goto("/admin?category=not-a-section");
+    await expect(rows).toHaveCount(56);
+  } finally {
+    await restore(slug, before);
+  }
+});

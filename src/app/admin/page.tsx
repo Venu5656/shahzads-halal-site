@@ -35,10 +35,31 @@ export const dynamic = "force-dynamic";
  * login — but somebody signed in on the shop's shared tablet has to be able to
  * sign out.
  */
-export default async function AdminPage() {
+export default async function AdminPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string }>;
+}) {
   const user = await requireRole(STAFF_ROLES, "/admin");
-  const items = await listForManager();
+  const all = await listForManager();
   const now = new Date();
+
+  /*
+   * The section filter, kept in the URL rather than in component state.
+   *
+   * Fifty-six dishes is five or six screens on a phone, and the thing he
+   * actually does is edit ONE of them — so reaching Pita Bread meant scrolling
+   * past every platter, gyro and sandwich first.
+   *
+   * It lives in the URL for two reasons. The page stays a server component,
+   * with no JavaScript needed to narrow a list. And a price form posts back to
+   * the address it was rendered at, so after saving he lands in the same
+   * section he was working in rather than back at the top of the menu.
+   */
+  const chosen = (await searchParams).category ?? "";
+  const sections = [...new Map(all.map((i) => [i.categorySlug, i.categoryName])).entries()];
+  const active = sections.some(([slug]) => slug === chosen) ? chosen : "";
+  const items = active ? all.filter((i) => i.categorySlug === active) : all;
 
   const byCategory = new Map<string, typeof items>();
   for (const item of items) {
@@ -47,8 +68,10 @@ export default async function AdminPage() {
     byCategory.set(item.categoryName, list);
   }
 
-  const offNow = items.filter((item) => stockModeOf(item, now) !== "in-stock");
-  const unpriced = items.filter((item) => item.basePriceCents === null);
+  // Counted across the whole menu, never the filtered view: "two dishes are
+  // off" has to stay true whichever section he happens to be looking at.
+  const offNow = all.filter((item) => stockModeOf(item, now) !== "in-stock");
+  const unpriced = all.filter((item) => item.basePriceCents === null);
 
   const until = (at: Date) =>
     at.toLocaleString("en-US", {
@@ -136,8 +159,51 @@ export default async function AdminPage() {
           </div>
         ) : null}
 
+        {/* The section bar.
+         *
+         * Sticky, because the point is reaching one dish quickly and a bar
+         * that scrolls away with the list only helps the first time. It sits
+         * under the page header with its own background, so rows passing
+         * beneath it do not show through.
+         *
+         * Counts are on every pill: "Sides 12" tells him what he is about to
+         * open, and it is also how he notices a section is shorter than it
+         * should be. */}
+        <nav
+          aria-label="Jump to a section"
+          className="sticky top-0 z-20 -mx-6 mt-10 px-6 py-3 sm:-mx-10 sm:px-10"
+          style={{ background: "var(--bg)", borderBottom: "1px solid var(--line)" }}
+        >
+          <ul className="flex gap-2 overflow-x-auto pb-1">
+            {[["", "All", all.length] as const, ...sections.map(
+              ([slug, name]) => [slug, name, all.filter((i) => i.categorySlug === slug).length] as const,
+            )].map(([slug, label, count]) => {
+              const on = slug === active;
+              return (
+                <li key={slug || "all"} className="shrink-0">
+                  <Link
+                    href={slug ? `/admin?category=${slug}` : "/admin"}
+                    aria-current={on ? "true" : undefined}
+                    className="flex items-center gap-2 rounded-full border px-4 py-2 text-[14px] whitespace-nowrap"
+                    style={{
+                      borderColor: on ? "var(--line-strong)" : "var(--line)",
+                      background: on ? "var(--bg-panel)" : "transparent",
+                      color: on ? "var(--ink)" : "var(--muted)",
+                    }}
+                  >
+                    {label}
+                    <span className="text-[12px]" style={{ color: "var(--muted-dim)" }}>
+                      {count}
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+
         {[...byCategory.entries()].map(([category, group]) => (
-          <section key={category} className="mt-14">
+          <section key={category} className="mt-10">
             <h2 className="kuro-label kuro-label-accent">{category}</h2>
             <ul className="mt-5 flex flex-col">
               {group.map((item) => {
