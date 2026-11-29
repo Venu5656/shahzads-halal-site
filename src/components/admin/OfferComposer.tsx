@@ -84,24 +84,6 @@ export function OfferComposer({ audience, from }: { audience: number; from: stri
 
   return (
     <form className="flex flex-col gap-7">
-      {state?.error ? (
-        <p
-          role="alert"
-          className="rounded-2xl border p-4 text-[15px]"
-          style={{ borderColor: "var(--accent)", color: "var(--ink)" }}
-        >
-          {state.error}
-        </p>
-      ) : null}
-      {state?.notice ? (
-        <p
-          role="status"
-          className="rounded-2xl border p-4 text-[15px]"
-          style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
-        >
-          {state.notice}
-        </p>
-      ) : null}
 
       {box("Subject", "subject", "What they see in the inbox. Keep it under about 50 characters or it gets cut off.", { maxLength: 120 })}
       {box("Heading", "heading", "The big line at the top of the email.", { maxLength: 90 })}
@@ -120,7 +102,35 @@ export function OfferComposer({ audience, from }: { audience: number; from: stri
         maxLength: 500,
       })}
 
+      {/* Beside the buttons, not at the top of the form.
+       *
+       * It lived above the subject line, which reads fine on a desktop and is
+       * useless on the screen this is actually used on: the form is taller
+       * than a phone, so pressing "send one to me" scrolled the confirmation
+       * out of sight and the page appeared to do nothing at all. The owner
+       * pressed it again. On the test button that costs a duplicate email;
+       * on the one underneath it would have cost a duplicate to the whole
+       * list. Feedback belongs where the hand is. */}
       <div className="flex flex-col gap-5 border-t pt-7" style={{ borderColor: "var(--line)" }}>
+        {state?.error ? (
+          <p
+            role="alert"
+            className="rounded-2xl border p-4 text-[15px]"
+            style={{ borderColor: "var(--accent)", color: "var(--ink)" }}
+          >
+            {state.error}
+          </p>
+        ) : null}
+        {state?.notice ? (
+          <p
+            role="status"
+            className="rounded-2xl border p-4 text-[15px]"
+            style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
+          >
+            {state.notice}
+          </p>
+        ) : null}
+
         <button
           type="submit"
           formAction={testAction}
