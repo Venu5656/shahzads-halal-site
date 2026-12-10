@@ -8,6 +8,7 @@ import { formatCents } from "@/lib/money";
 import { isSoldOut, startingPriceCents } from "@/lib/menu/pricing";
 import { cutoutShadow } from "@/lib/menu/images";
 import { getMenuItem } from "@/lib/menu/queries";
+import { chosenStore } from "@/lib/store-choice";
 
 /**
  * Never cached.
@@ -43,7 +44,11 @@ export async function generateMetadata({
 }: {
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
-  const item = await getMenuItem((await params).slug);
+  // The same shop the page itself will ask for, so the two share one
+  // memoised query instead of making two. Nothing in the metadata depends on
+  // the price; this is only so they agree and only read once.
+  const store = await chosenStore();
+  const item = await getMenuItem((await params).slug, store.slug);
   if (!item) return { title: "Not on the menu · Shahzad's Halal Food" };
   return {
     title: `${item.name} · Shahzad's Halal Food`,
@@ -56,7 +61,8 @@ export async function generateMetadata({
  * any shared link opens. The desktop dialog renders the same <ItemDetail>.
  */
 export default async function MenuItemPage({ params }: { params: Promise<{ slug: string }> }) {
-  const item = await getMenuItem((await params).slug);
+  const store = await chosenStore();
+  const item = await getMenuItem((await params).slug, store.slug);
   if (!item) notFound();
 
   const soldOut = isSoldOut(item);
@@ -104,7 +110,7 @@ export default async function MenuItemPage({ params }: { params: Promise<{ slug:
           </div>
         </header>
 
-        <ItemDetail item={item} />
+        <ItemDetail item={item} store={store} />
       </div>
       </main>
     </>

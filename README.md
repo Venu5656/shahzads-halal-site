@@ -31,6 +31,29 @@ Open **http://localhost:3000**, not `127.0.0.1:3000` — the Next dev server
 blocks its own dev resources on a different host, which leaves the page
 unhydrated and the menu grid empty.
 
+### Deploying
+
+`npm run build` applies pending migrations before it compiles, so a deploy
+brings its own schema with it. That ordering is the point: the three shops'
+prices live in a table the menu now queries, and code that reaches for a table
+the database does not have yet takes the menu down. Doing it in the build
+means a failed migration fails the build, and the previous deployment keeps
+serving.
+
+It also means a deploy pointed at a database applies that branch's migrations
+to it. Deploy from `main`.
+
+After a deploy that adds dishes, fill in what each shop charges:
+
+```bash
+npm run store:prices -- --dry-run   # show what would change
+npm run store:prices                # write it
+```
+
+That seeds shop prices from `scripts/data/doordash-menu.tsv`, never
+overwriting a price somebody set in the manager. It is a starting point, not a
+feed — see the header of `scripts/store-prices.mjs`.
+
 ### Getting a Postgres
 
 **Homebrew (simplest on a Mac):**

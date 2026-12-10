@@ -1,6 +1,7 @@
 import { formatCents } from "@/lib/money";
 import { isSoldOut, startingPriceCents, type PricedItem } from "@/lib/menu/pricing";
-import { orderUrl, ORDER_FALLBACK_TEL } from "@/lib/ordering";
+import { deepLinksToDish, orderUrl, ORDER_FALLBACK_TEL } from "@/lib/ordering";
+import type { Store } from "@/lib/stores";
 
 export type DetailItem = PricedItem & {
   description: string;
@@ -23,11 +24,25 @@ export type DetailItem = PricedItem & {
  *
  * So the groups are rendered as a description rather than a form: no inputs,
  * no state, no total. A server component with nothing to hydrate.
+ *
+ * The one thing it does do is aim the button. Somebody who read this page
+ * decided they want THIS dish, and making them find it again on a menu of
+ * seventy-five items is the step where orders are lost — so the link opens
+ * this dish, at the shop they chose, with its add-to-cart already up. Four
+ * dishes have no counterpart on DoorDash and open the shop's menu instead;
+ * the page says which, rather than promising something it cannot do.
+ *
+ * The shop arrives as a prop rather than being read here, because this same
+ * component renders inside the menu's dialog, which is a client component.
+ * Whoever renders it reads the cookie on the server and passes the answer
+ * down, so the href is right in the markup that is sent — not corrected after
+ * hydration, by which time somebody may already have tapped it.
  */
-export function ItemDetail({ item }: { item: DetailItem }) {
+export function ItemDetail({ item, store }: { item: DetailItem; store: Store }) {
   const soldOut = isSoldOut(item);
   const from = startingPriceCents(item);
-  const href = orderUrl(`item-${item.slug}`);
+  const href = orderUrl(`item-${item.slug}`, { store, dish: item.slug });
+  const opensThisDish = deepLinksToDish(item.slug, store);
 
   return (
     <div className="flex flex-col gap-8">
@@ -85,9 +100,18 @@ export function ItemDetail({ item }: { item: DetailItem }) {
             Call to order
           </a>
         )}
-        <p className="kuro-label mt-4" style={{ color: "var(--muted-dim)" }}>
-          Choices are made when you order · prices confirmed at checkout
-        </p>
+        {!soldOut && href ? (
+          <p className="kuro-label mt-4" style={{ color: "var(--muted-dim)" }}>
+            {opensThisDish
+              ? `Opens ${item.name} at ${store.name}`
+              : `Opens the ${store.name} menu`}{" "}
+            · prices confirmed at checkout
+          </p>
+        ) : (
+          <p className="kuro-label mt-4" style={{ color: "var(--muted-dim)" }}>
+            Choices are made when you order · prices confirmed at checkout
+          </p>
+        )}
       </div>
     </div>
   );

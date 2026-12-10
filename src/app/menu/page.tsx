@@ -4,6 +4,7 @@ import { MenuBrowser } from "@/components/menu/MenuBrowser";
 import "../kuro.css";
 import { KuroHeader } from "@/components/kuro/KuroHeader";
 import { getMenu } from "@/lib/menu/queries";
+import { chosenStore } from "@/lib/store-choice";
 
 /**
  * Never cached.
@@ -28,7 +29,8 @@ export const metadata: Metadata = {
 };
 
 export default async function MenuPage() {
-  const categories = await getMenu();
+  const store = await chosenStore();
+  const categories = await getMenu(store.slug);
 
   return (
     <>
@@ -45,12 +47,14 @@ export default async function MenuPage() {
           </h1>
         </div>
         <p className="max-w-[420px] text-[17px] leading-relaxed text-muted">
-          Everything is made to order on the flat-top, with your pick of the sauces. Prices
-          are what you pay at the counter; what a delivery costs is set on the ordering page.
+          Everything is made to order on the flat-top, with your pick of the sauces. These are{" "}
+          <strong className="font-semibold text-ink">{store.name}</strong> prices — the three
+          shops do not all charge the same, so change the shop in the header and these change
+          with it. Delivery and fees are added on the ordering page.
         </p>
       </div>
 
-      <MenuBrowser categories={categories} />
+      <MenuBrowser categories={categories} store={store} />
 
       <p className="mt-14 text-center text-[15px] text-muted">
         Something missing?{" "}

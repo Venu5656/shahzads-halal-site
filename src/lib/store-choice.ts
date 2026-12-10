@@ -1,0 +1,45 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { isStoreSlug, storeBySlug, type Store } from "@/lib/stores";
+
+/**
+ * Which shop the customer is ordering from.
+ *
+ * A cookie, not a URL segment and not an account. The choice has to survive
+ * moving from the homepage to a dish to the full menu, because the moment it
+ * does not is the moment somebody builds an order in their head for one shop
+ * and gets handed to another. A cookie does that with no sign-in and no
+ * /new-brunswick/menu/chicken-over-rice URLs to maintain.
+ *
+ * Read on the server rather than the browser on purpose. Every "Order now"
+ * href is built from this, so if it were read after hydration the links would
+ * be served pointing at New Brunswick and corrected a moment later — and a
+ * customer who tapped during that moment would be sent to the wrong kitchen.
+ * Served right or not served.
+ *
+ * The cost is that any page reading this is rendered per request. The pages
+ * with an order button on them already were.
+ */
+
+export const STORE_COOKIE = "store";
+
+/** A year. Long enough that a regular never picks twice. */
+export const STORE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+/** The chosen shop, or New Brunswick for somebody who has not chosen. */
+export async function chosenStore(): Promise<Store> {
+  const jar = await cookies();
+  return storeBySlug(jar.get(STORE_COOKIE)?.value);
+}
+
+/**
+ * Whether they actually chose, as opposed to being defaulted.
+ *
+ * The difference matters for what the page says: a default must not be
+ * presented as their decision, or somebody in Paterson reads "New Brunswick"
+ * as confirmation rather than as a prompt.
+ */
+export async function hasChosenStore(): Promise<boolean> {
+  const jar = await cookies();
+  return isStoreSlug(jar.get(STORE_COOKIE)?.value);
+}

@@ -11,32 +11,65 @@
  * says "order on DoorDash", shows their logo, or otherwise breaks the illusion
  * that it is all one shop. Just "Order now".
  *
- * It lives here, alone, because DoorDash reissues these and the executive
- * sends a new one: that should be a single line to change, never a search for
- * every button that pasted it.
+ * Two things changed when this stopped being one shop.
  *
- * The `source` parameter is how Shahzad can tell, in DoorDash's own reporting,
- * which orders this site sent him. Without it there is no way to show the site
- * is worth having.
+ * It takes a STORE. There are three kitchens and one of them is an hour from
+ * the other two, so a single business-wide link made every customer choose a
+ * location after they arrived — and a customer who picked New Brunswick here
+ * and Paterson there got food from the wrong kitchen. The link now comes from
+ * the shop they chose, and `src/lib/stores.ts` is where a shop is defined.
+ *
+ * It takes a DISH. order.online opens a dish when `?itemId=` names one, which
+ * is the whole reason this is worth doing: somebody reading about Chicken Over
+ * Rice here lands on Chicken Over Rice there, with its add-to-cart open, at
+ * their own shop. The ids are DoorDash's and differ per store, so they live in
+ * a generated table — see scripts/doordash-items.mjs.
+ *
+ * What has NOT changed is the property that keeps a dead button off the page:
+ * anything this cannot turn into a real https link comes back null, and null
+ * makes the caller offer the phone instead. A broken string would put a button
+ * on the site that silently goes nowhere, which is worse than no link at all.
+ *
+ * It does not build a cart. The Storefront endpoint that would have let this
+ * site hold one and hand it over at checkout was deprecated by DoorDash, so
+ * the handover is still a link — just a much better aimed one.
  */
 
-const BASE = process.env.NEXT_PUBLIC_ORDER_URL ?? "";
+import { DOORDASH_ITEMS } from "@/lib/ordering/doordash-items";
+import { DEFAULT_STORE, storeBySlug, type Store, type StoreSlug } from "@/lib/stores";
 
-/** True once DoorDash has supplied the link and it is configured. */
-export function orderingReady(): boolean {
-  return BASE.startsWith("https://");
+export type OrderTarget = {
+  /** The shop the customer chose. Defaults to New Brunswick. */
+  store?: Store | StoreSlug | null;
+  /** A dish slug, to open that dish rather than the menu. */
+  dish?: string | null;
+};
+
+function resolveStore(store: OrderTarget["store"]): Store {
+  if (store && typeof store === "object") return store;
+  return storeBySlug(store ?? DEFAULT_STORE);
 }
 
 /**
- * The ordering link, tagged with where the customer came from.
+ * The ordering link for one shop, tagged with where the customer came from
+ * and, when we know it, aimed at one dish.
  *
- * Returns null when no link is configured, so a caller must decide what to
- * show instead — never a dead button that looks live.
+ * `source` is how Shahzad can tell, in DoorDash's own reporting, which orders
+ * this site sent him, and which button sent them. Without it there is no way
+ * to show the site is worth having.
  */
-export function orderUrl(source: string): string | null {
-  if (!orderingReady()) return null;
+export function orderUrl(source: string, target: OrderTarget = {}): string | null {
+  const store = resolveStore(target.store);
   try {
-    const url = new URL(BASE);
+    const url = new URL(store.orderUrl);
+    // A store link is a constant in this repo, so a failure here is a typo
+    // rather than bad input — but it is the kind of typo that would ship a
+    // button pointing at nothing, so it is still checked.
+    if (url.protocol !== "https:" || !url.hostname) return null;
+
+    const item = target.dish ? DOORDASH_ITEMS[target.dish]?.[store.slug] : undefined;
+    if (item) url.searchParams.set("itemId", item.itemId);
+
     url.searchParams.set("utm_source", "website");
     url.searchParams.set("utm_medium", "referral");
     url.searchParams.set("utm_campaign", source);
@@ -46,5 +79,43 @@ export function orderUrl(source: string): string | null {
   }
 }
 
-/** Where to send someone when the link is not set up yet. */
+/** True when this shop can be ordered from at all. */
+export function orderingReady(store?: Store | StoreSlug | null): boolean {
+  return orderUrl("probe", { store }) !== null;
+}
+
+/**
+ * Whether this dish opens itself at this shop, or only the shop's menu.
+ *
+ * Worth knowing so a page can say "opens this dish" honestly, and so the
+ * four dishes with no DoorDash counterpart — the Salad Platter, the Grilled
+ * Chicken Sandwich, tahini and buffalo dips — do not claim something untrue.
+ */
+export function deepLinksToDish(dish: string, store: Store | StoreSlug): boolean {
+  const slug = typeof store === "object" ? store.slug : store;
+  return Boolean(DOORDASH_ITEMS[dish]?.[slug]);
+}
+
+/**
+ * What DoorDash was charging for this dish at this shop when the menu was
+ * last read, in cents, or null if it is not on their menu there.
+ *
+ * Not for display — this site shows Shahzad's own prices. It is here so a
+ * mismatch can be found deliberately, because the three shops do not charge
+ * the same: Chicken Over Rice is $12.99 in New Brunswick and $14.00 in
+ * Sayreville, and this site currently shows one number to everybody.
+ */
+export function doordashPriceCents(dish: string, store: Store | StoreSlug): number | null {
+  const slug = typeof store === "object" ? store.slug : store;
+  return DOORDASH_ITEMS[dish]?.[slug]?.priceCents ?? null;
+}
+
+/**
+ * Where to send someone when the link will not build.
+ *
+ * New Brunswick's number, because it is the one shop whose number is
+ * confirmed — DoorDash lists one number for both of the others, which cannot
+ * be right for both. This is reached only when a store's link fails to parse,
+ * which would be a mistake in this repo rather than anything a customer did.
+ */
 export const ORDER_FALLBACK_TEL = "+18482021430";

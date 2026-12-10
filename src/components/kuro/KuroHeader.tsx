@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { orderUrl, ORDER_FALLBACK_TEL } from "@/lib/ordering";
+import { chosenStore, hasChosenStore } from "@/lib/store-choice";
 import { LogoMenu } from "./LogoMenu";
+import { StorePicker } from "./StorePicker";
 
 /**
  * The counter's header.
@@ -9,11 +11,15 @@ import { LogoMenu } from "./LogoMenu";
  * owner has a reason to sign in — so the login lives at /admin and is not
  * advertised here. A customer should never learn this site has a login.
  *
- * A server component now, because without the cart there is nothing on this
- * header that changes after the page is sent.
+ * Still a server component, and still nothing here that changes after the
+ * page is sent — but it is now rendered per request, because which shop the
+ * customer picked decides where "Order now" goes and that cannot be guessed
+ * at build time.
  */
-export function KuroHeader() {
-  const href = orderUrl("header");
+export async function KuroHeader() {
+  const store = await chosenStore();
+  const chosen = await hasChosenStore();
+  const href = orderUrl("header", { store });
 
   return (
     <header className="relative z-40 flex items-center justify-between gap-6 px-6 py-6 sm:px-10">
@@ -64,17 +70,23 @@ export function KuroHeader() {
         ))}
       </nav>
 
-      {href ? (
-        <a href={href} target="_blank" rel="noopener" className="kuro-cta !px-4 !py-2.5 !text-[13px] whitespace-nowrap sm:!px-6 sm:!py-3 sm:!text-[14px]">
-          Order now
-        </a>
-      ) : (
-        /* No link configured yet. A button that goes nowhere is worse than a
-           phone number that works, so this falls back rather than pretending. */
-        <a href={`tel:${ORDER_FALLBACK_TEL}`} className="kuro-cta !px-4 !py-2.5 !text-[13px] whitespace-nowrap sm:!px-6 sm:!py-3 sm:!text-[14px]">
-          Call to order
-        </a>
-      )}
+      {/* The shop and the button that points at it, read in one glance. */}
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <StorePicker store={store} chosen={chosen} />
+
+        {href ? (
+          <a href={href} target="_blank" rel="noopener" className="kuro-cta !px-4 !py-2.5 !text-[13px] whitespace-nowrap sm:!px-6 sm:!py-3 sm:!text-[14px]">
+            Order now
+          </a>
+        ) : (
+          /* The link would not build. A button that goes nowhere is worse than
+             a phone number that works, so this falls back rather than
+             pretending. */
+          <a href={`tel:${ORDER_FALLBACK_TEL}`} className="kuro-cta !px-4 !py-2.5 !text-[13px] whitespace-nowrap sm:!px-6 sm:!py-3 sm:!text-[14px]">
+            Call to order
+          </a>
+        )}
+      </div>
     </header>
   );
 }

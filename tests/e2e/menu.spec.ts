@@ -105,10 +105,20 @@ test("a soda lists the flavours it comes in", async ({ page }) => {
 test("shows an unpriced item honestly instead of pretending", async ({ page }) => {
   // Every item is priced today, so take one away to prove what happens when
   // the owner adds a dish before deciding what to charge for it.
+  //
+  // Both prices have to go. Since the three shops price separately, a dish
+  // with no counter price still quotes a shop's own price where it has one —
+  // which is deliberate, and means clearing the counter price alone no longer
+  // makes anything unpriced.
+  const snapple = await prisma.menuItem.findUniqueOrThrow({
+    where: { slug: "snapple" },
+    select: { id: true, storePrices: true },
+  });
   await prisma.menuItem.update({
     where: { slug: "snapple" },
     data: { basePriceCents: null },
   });
+  await prisma.storePrice.deleteMany({ where: { menuItemId: snapple.id } });
 
   try {
     await page.goto("/menu");
@@ -121,6 +131,14 @@ test("shows an unpriced item honestly instead of pretending", async ({ page }) =
     await prisma.menuItem.update({
       where: { slug: "snapple" },
       data: { basePriceCents: 199 },
+    });
+    await prisma.storePrice.createMany({
+      data: snapple.storePrices.map((row) => ({
+        menuItemId: row.menuItemId,
+        storeSlug: row.storeSlug,
+        priceCents: row.priceCents,
+      })),
+      skipDuplicates: true,
     });
   }
 });
@@ -209,9 +227,13 @@ test("marks a sold-out dish and will not send anyone to order it", async ({ page
     // The item's own page says so too, and offers no way to order it:
     // sending somebody to DoorDash for a dish the kitchen ran out of is
     // worse than saying so here.
+    //
+    // Scoped to <main> on purpose. The header carries its own "Order now" for
+    // the shop as a whole, which should stay: the kitchen is open, it is this
+    // one dish that is off. What must not exist is a way to order THIS dish.
     await page.goto("/menu/onion-rings");
     await expect(page.locator("main")).toContainText("Sold out");
-    await expect(page.getByRole("link", { name: /^Order now/ })).toHaveCount(0);
+    await expect(page.locator("main").getByRole("link", { name: /^Order now/ })).toHaveCount(0);
   } finally {
     await prisma.menuItem.update({
       where: { slug: "onion-rings" },
@@ -230,14 +252,22 @@ test("the homepage teaser is the real menu now", async ({ page }) => {
   expect(await stage.locator("li").count()).toBeGreaterThanOrEqual(8);
   await expect(stage.getByRole("heading", { level: 2 })).toBeVisible();
 
-  // The dishes that arrived with the printed menu are priced as it prints them.
+  /*
+   * These are NEW BRUNSWICK's prices, which is what somebody who has not
+   * picked a shop sees.
+   *
+   * They used to be the printed counter prices, and they were wrong in both
+   * directions against what a customer actually paid — Falafel on Pita read
+   * $10.99 here and cost $8.99 on the ordering page. They are the ordering
+   * prices now, so the number a customer reads is the number they pay.
+   */
   await page.goto("/menu");
   const card = (name: string) =>
     page.locator("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
-  await expect(card("Falafel on Pita")).toContainText("$10.99");
+  await expect(card("Falafel on Pita")).toContainText("$8.99");
   await expect(card("Beef Chapli Kabab")).toContainText("$13.99");
-  await expect(card("Chapli Kabab Mix")).toContainText("$14.99");
-  await expect(card("Double Cheese Burger")).toContainText("$9.99");
+  await expect(card("Chapli Kabab Mix")).toContainText("$13.99");
+  await expect(card("Double Cheese Burger")).toContainText("$10.99");
   await expect(card("Baklava")).toContainText("$5.99");
   await page.goto("/");
 

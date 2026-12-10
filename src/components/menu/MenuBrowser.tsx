@@ -6,6 +6,7 @@ import { formatCents } from "@/lib/money";
 import { hasPriceRange, isSoldOut, startingPriceCents } from "@/lib/menu/pricing";
 import { cutoutShadow } from "@/lib/menu/images";
 import { ItemDetail, type DetailItem } from "./ItemDetail";
+import type { Store } from "@/lib/stores";
 import { ItemDialog } from "./ItemDialog";
 
 export type BrowserCategory = { id: string; name: string; slug: string; items: DetailItem[] };
@@ -27,7 +28,14 @@ const ADD_ON_CATEGORIES = new Set(["sides", "desserts-and-sweets", "beverages", 
  * scroll and gives the back button something to do. The dialog and the page
  * render the same <ItemDetail>, so a dish reads identically either way.
  */
-export function MenuBrowser({ categories }: { categories: BrowserCategory[] }) {
+export function MenuBrowser({
+  categories,
+  store,
+}: {
+  categories: BrowserCategory[];
+  /** The shop the customer chose, read on the server so the order links are right in the markup. */
+  store: Store;
+}) {
   const router = useRouter();
   const [activeCategory, setActiveCategory] = useState<string>("all");
   const [query, setQuery] = useState("");
@@ -161,7 +169,7 @@ export function MenuBrowser({ categories }: { categories: BrowserCategory[] }) {
 
       <ItemDialog item={openItem} onClose={() => setOpenItem(null)}>
         {openItem ? (
-          <ItemDetail item={openItem} />
+          <ItemDetail item={openItem} store={store} />
         ) : null}
       </ItemDialog>
     </>

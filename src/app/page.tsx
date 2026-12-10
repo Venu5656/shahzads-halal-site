@@ -8,6 +8,7 @@ import { SauceStage } from "@/components/kuro/SauceStage";
 import { HoursDial } from "@/components/kuro/HoursDial";
 import { JoinSection } from "@/components/join/JoinSection";
 import { getMenu } from "@/lib/menu/queries";
+import { chosenStore } from "@/lib/store-choice";
 import { SAUCES } from "@/lib/menu-data";
 import {
   DAY_NAMES,
@@ -39,7 +40,8 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
-  const menu = await getMenu();
+  const shop = await chosenStore();
+  const menu = await getMenu(shop.slug);
 
   const now = nyNow();
   const store = storeStatus(now);

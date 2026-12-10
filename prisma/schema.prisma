@@ -394,8 +394,39 @@ model MenuItem {
   orderItems   OrderItem[]
   cartItems    CartItem[]
   priceChanges PriceChange[]
+  storePrices  StorePrice[]
 
   @@index([categoryId, sortOrder])
+}
+
+/// What one shop charges for one dish.
+///
+/// basePriceCents on MenuItem is the counter price and still the fallback: a
+/// dish with no row here is the same price everywhere, which is true of most
+/// of the menu. A row here overrides it for that shop only.
+///
+/// This exists because the three shops do not charge the same and the site
+/// used to show one number to everybody. Chicken Over Rice is $12.99 in New
+/// Brunswick and $14.00 in Sayreville, and Falafel on Pita was listed here at
+/// $10.99 while the ordering page charged $8.99 — wrong in both directions,
+/// which is worse than wrong in one, because a customer cannot learn to
+/// compensate.
+///
+/// The shop is a slug rather than a foreign key. There is no Store table: the
+/// three shops are defined in src/lib/stores.ts, because what the site needs
+/// to know about them — their address, their ordering link, the ids DoorDash
+/// gave their dishes — is not editable data and does not belong in rows.
+model StorePrice {
+  /// A StoreSlug from src/lib/stores.ts.
+  storeSlug  String
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  priceCents Int
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@id([storeSlug, menuItemId])
+  @@index([menuItemId])
 }
 
 /// e.g. "Sauce choice" (min 0, max 2, free) or "Extra meat" (+$3.00).
@@ -590,6 +621,11 @@ model PriceChange {
   menuItem      MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
   oldPriceCents Int?
   newPriceCents Int?
+  /// Which shop's price this was. Null means the counter price, which is the
+  /// fallback for every shop without one of its own. Without this column the
+  /// history cannot answer "did Sayreville go up, or all three", which is the
+  /// question somebody actually asks.
+  storeSlug     String?
   /// Null once that account is gone. The relation cannot be required: a
   /// manager who has ever touched a price would then be undeletable, and
   /// "we cannot remove your login because you changed the gyro in March" is

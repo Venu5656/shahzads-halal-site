@@ -3,6 +3,7 @@
 import { field, type FormState } from "@/lib/auth/schemas";
 import { setDescription, setPhoto, setPrice, setStock } from "./manage";
 import { STOCK_MODES, type StockMode } from "./stock";
+import { isStoreSlug, type StoreSlug } from "@/lib/stores";
 
 /**
  * The manager's server actions.
@@ -17,9 +18,19 @@ const MODES = new Set<string>(STOCK_MODES.map((m) => m.mode));
 export async function savePrice(_prev: FormState, form: FormData): Promise<FormState> {
   const itemId = field(form, "itemId") ?? "";
   const price = field(form, "price") ?? "";
+  // Absent or empty means the counter price, which is every shop's fallback.
+  const store = field(form, "store") ?? "";
   if (!itemId) return { error: "Nothing to save." };
+  let shop: StoreSlug | null = null;
+  if (store) {
+    // An unrecognised shop is a crafted POST, and writing it would create a
+    // price row for a shop that does not exist — invisible on the site and
+    // impossible to find later.
+    if (!isStoreSlug(store)) return { error: "That isn't one of the shops." };
+    shop = store;
+  }
 
-  const result = await setPrice(itemId, price);
+  const result = await setPrice(itemId, price, shop);
   return result.ok ? { notice: result.message } : { error: result.error, values: { price } };
 }
 

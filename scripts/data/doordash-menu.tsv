@@ -1,0 +1,207 @@
+# Shahzad's three DoorDash menus, as read on 2026-12-10.
+#
+# store_id <tab> category <tab> item_id <tab> price <tab> name
+#
+# Why this file exists: order.online opens a dish when you append ?itemId=<id>
+# to a store's URL, and the ids are per store — the same Chicken Over Rice is
+# 44373243550 in New Brunswick and 44752435560 in Sayreville. That is what lets
+# a dish on this site open that dish at the store the customer picked.
+#
+# It is a snapshot, not a feed. DoorDash owns these ids and Shahzad can change
+# his menu there, so re-read it with scripts/doordash-items.mjs --help and
+# regenerate. Nothing breaks when an id goes stale: an unmatched dish falls
+# back to the store's menu page.
+#
+# 25676460 = New Brunswick, 2565313 = Sayreville, 36483057 = Paterson
+25676460	Signature Platters	44373243548	$13.99	Chicken & Lamb Over Rice
+25676460	Signature Platters	44373243492	$13.99	Lamb Over Rice
+25676460	Signature Platters	44373243545	$12.99	Falafel Over Rice
+25676460	Signature Platters	44373243488	$12.99	Kofta Kebab Over Rice
+25676460	Signature Platters	44750181272	$12.99	Shrimp Basket Over Rice
+25676460	Signature Platters	44373243522	$13.99	Chicken Chapli Kebab Over Rice
+25676460	Signature Platters	44709097155	$13.99	Chicken & Beef Chapli Kebab Over Rice
+25676460	Signature Platters	44373243511	$13.99	Beef Chapli Kabab Over Rice
+25676460	Signature Platters	44373243546	$13.99	2 Pc Fish Over Rice
+25676460	Signature Platters	44373243550	$12.99	Chicken Over Rice
+25676460	Signature Platters	44726806651	$14.99	Beef and Chicken Chapli Over Rice
+25676460	Sandwiches	44373243541	$6.99	Chicken Sandwich
+25676460	Sandwiches	44373243542	$7.99	Cheeseburger
+25676460	Sandwiches	44719338256	$8.99	Shahzad's Spicy Crispy Chicken Sandwich
+25676460	Sandwiches	44373243507	$10.99	Double Cheeseburger
+25676460	Sandwiches	44373243508	$7.99	Crispy Chicken Burger
+25676460	Sandwiches	44373243525	$6.99	Veggie Burger
+25676460	Sandwiches	44719338260	$7.99	Fish Sandwich
+25676460	Sandwiches	44373243544	$10.99	Philly Cheese Steak
+25676460	Sandwiches	44373243543	$10.99	Chicken Cheese Steak
+25676460	Wings And Tenders	44752358460	$9.99	6 Pc Chicken Tenders
+25676460	Wings And Tenders	44753563427	$5.99	6 Pc Chicken Nuggets
+25676460	Wings And Tenders	44373243500	$9.99	6 Pc Regular Wings
+25676460	Wings And Tenders	44753493302	$5.99	3 Pc Chicken Tenders
+25676460	Gyros	44373243538	$9.99	Chicken & Lamb Gyro
+25676460	Gyros	44719338230	$9.99	Chicken Kofta on Pita
+25676460	Gyros	44373243537	$10.99	Chicken Chapli Kabab on Pita
+25676460	Gyros	44373243536	$8.99	Falafel On Pita
+25676460	Gyros	44373243515	$10.99	Beef Chapli Kabab on Pita 🥙
+25676460	Gyros	44373243490	$9.99	Mix Chapli Gyro
+25676460	Gyros	44373243535	$9.99	2 Pc Fish On Pita
+25676460	Gyros	44373243540	$9.99	Chicken Gyro
+25676460	Gyros	44373243539	$9.99	Lamb Gyro
+25676460	Side Orders	44749255240	$4.99	6 Pcs Mozzarella Sticks
+25676460	Side Orders	44373243491	$5.99	4 Pc Falafel 
+25676460	Side Orders	44750181517	$6.99	Onion Rings Large
+25676460	Side Orders	44728325905	$6.99	Curly Fries Large
+25676460	Side Orders	44749255099	$4.99	Masala Fries Small
+25676460	Side Orders	44373243529	$1.99	Pita
+25676460	Side Orders	44373243553	$4.99	Onion Rings Small
+25676460	Side Orders	44750181506	$4.99	Curly Fries Small
+25676460	Side Orders	44728217963	$6.99	Masala Fries Large
+25676460	Side Orders	44749255092	$4.99	Waffle Fries Small
+25676460	Side Orders	44373243533	$4.99	6 Pc Chicken Nuggets
+25676460	Side Orders	44373243478	$3.99	Salad
+25676460	Side Orders	44728319935	$6.99	Waffle Fries Large
+25676460	Side Orders	44750181520	$9.99	8 Pc Falafel
+25676460	Side Orders	44749255104	$5.99	French Fries Large
+25676460	Side Orders	44373243531	$3.99	French Fries Small
+25676460	Dessert	44373243503	$4.99	Chocolate Cake
+25676460	Dessert	44373243505	$5.99	Gulab Jamun
+25676460	Dessert	44373243501	$5.99	Baklava
+25676460	Dessert	44753493362	$6.99	Dubai Chocolate Cake
+25676460	Dessert	44373243498	$4.99	Red Velvet Cake
+25676460	Dessert	44373243506	$4.99	New York Cheesecake
+25676460	Sauces	44373243551	$0.75	Green Sauce
+25676460	Sauces	44373243552	$0.75	BBQ
+25676460	Sauces	44373243513	$0.75	White Sauce
+25676460	Sauces	44373243510	$0.75	Hot Sauce
+25676460	Drinks	44373243526	$3.99	Snapple 
+25676460	Drinks	44373243527	$1.99	Soda
+25676460	Drinks	44373243528	$1.99	Water
+25676460	Bag	44373243520	$0.59	Bag
+2565313	Signature Platters	44752435562	$15.00	Combo Over Rice
+2565313	Signature Platters	44752435565	$14.00	Falafel Over Rice
+2565313	Signature Platters	44752435564	$14.00	2 Pc Fish Over Rice
+2565313	Signature Platters	44752435599	$15.00	Beef Chapli Kabab Over Rice
+2565313	Signature Platters	44752435588	$15.00	Chicken Chapli Kebab Over Rice
+2565313	Signature Platters	44752435622	$15.00	Kofta Kebab Over Rice
+2565313	Signature Platters	44752435556	$16.00	Chicken & Beef Chapli Kebab Mix Over Rice
+2565313	Signature Platters	44752435535	$14.00	Shrimp Basket Over Rice
+2565313	Signature Platters	44752435560	$14.00	Chicken Over Rice
+2565313	Signature Platters	44752435618	$14.00	Lamb Over Rice
+2565313	Sandwiches	44752435554	$8.99	Shahzad's Spicy Crispy Chicken Sandwich
+2565313	Sandwiches	44752435602	$7.99	Crispy Chicken Burger
+2565313	Sandwiches	44752435603	$10.99	Double Cheeseburger
+2565313	Sandwiches	44752435569	$6.99	Chicken Sandwich
+2565313	Sandwiches	44752435568	$7.99	Cheeseburger
+2565313	Sandwiches	44752435553	$7.99	Fish Sandwich
+2565313	Sandwiches	44752435585	$6.99	Veggie Burger
+2565313	Sandwiches	44752435566	$13.00	Philly Cheese Steak
+2565313	Sandwiches	44752435567	$13.00	Chicken Cheese Steak
+2565313	Gyros	44752435572	$9.99	Combo Gyro
+2565313	Gyros	44752435575	$9.99	2 Pc Fish On Pita
+2565313	Gyros	44752435555	$9.99	Chicken Kofta on Pita
+2565313	Gyros	44752435595	$10.99	Beef Chapli Kabab on Pita
+2565313	Gyros	44752435574	$8.99	Falafel On Pita
+2565313	Gyros	44752435620	$9.99	Mix Chapli Gyro
+2565313	Gyros	44752435573	$10.99	Chicken Chapli Kabab on Pita
+2565313	Gyros	44752435570	$9.99	Chicken Gyro
+2565313	Gyros	44752435571	$9.99	Lamb Gyro
+2565313	Wings And Tenders	44753493310	$9.99	6 Pc Chicken Tender
+2565313	Wings And Tenders	44752435626	$5.99	6 Pc Chicken Nuggets
+2565313	Wings And Tenders	44752435610	$9.99	6 Pc Regular Wings
+2565313	Wings And Tenders	44753493313	$5.99	3 Pc Chicken Tender
+2565313	Side Orders	44752435536	$4.99	6 Pcs Mozzarella Sticks
+2565313	Side Orders	44752435619	$5.99	4 Pc Falafel
+2565313	Side Orders	44752435541	$6.99	Curly Fries Large
+2565313	Side Orders	44752435545	$6.99	Masala Fries Large
+2565313	Side Orders	44752435533	$6.99	Onion Rings Large
+2565313	Side Orders	44752435539	$4.99	Masala Fries Small
+2565313	Side Orders	44752435581	$1.99	Pita
+2565313	Side Orders	44752435544	$6.99	Waffle Fries Large
+2565313	Side Orders	44752435632	$3.99	Salad
+2565313	Side Orders	44752435534	$4.99	Curly Fries Small
+2565313	Side Orders	44752435557	$4.99	Onion Rings Small
+2565313	Side Orders	44752435577	$4.99	6 Pc Chicken Nuggets
+2565313	Side Orders	44752435532	$9.99	8 Pc Falafel
+2565313	Side Orders	44752435540	$4.99	Waffle Fries Small
+2565313	Side Orders	44752435538	$5.99	French Fries Large
+2565313	Side Orders	44752435579	$3.99	French Fries Small
+2565313	Dessert	44753492922	$6.99	Dubai Chocolate Cake
+2565313	Dessert	44752435605	$5.99	Gulab Jamun
+2565313	Dessert	44752435607	$4.99	Chocolate Cake
+2565313	Dessert	44752435609	$5.99	Baklava
+2565313	Dessert	44752435604	$4.99	New York Cheesecake
+2565313	Dessert	44752435612	$4.99	Red Velvet Cake
+2565313	Sauces	44752435559	$0.75	Green Sauce
+2565313	Sauces	44752435558	$0.75	BBQ
+2565313	Sauces	44752435597	$0.75	White Sauce
+2565313	Sauces	44752435600	$0.75	Hot Sauce
+2565313	Drinks	44752435584	$3.99	Snapples
+2565313	Drinks	44752435583	$1.99	Soda
+2565313	Drinks	44752435582	$1.99	Water
+2565313	Bag	44752435590	$0.59	Bag
+2565313	$12 Meals	45054663490	$12.00	6 pcs Chicken Tenders with Fries
+2565313	$12 Meals	45054663492	$12.00	Chicken Gyro with Fries
+2565313	$12 Meals	45054663491	$12.00	Crispy Chicken Burger with Fries
+36483057	Signature Platters	44753492882	$13.99	Chicken & Lamb Over Rice
+36483057	Signature Platters	44752435701	$13.99	Beef Chapli Kabab Over Rice
+36483057	Signature Platters	44752435724	$12.99	Kofta Kebab Over Rice
+36483057	Signature Platters	44752435667	$12.99	Falafel Over Rice
+36483057	Signature Platters	44752435658	$13.99	Chicken & Beef Chapli Kebab Mix Over Rice
+36483057	Signature Platters	44752435690	$13.99	Chicken Chapli Kebab Over Rice
+36483057	Signature Platters	44752435637	$12.99	Shrimp Basket Over Rice
+36483057	Signature Platters	44752435720	$13.99	Lamb Over Rice
+36483057	Signature Platters	44753492880	$13.99	Chicken Over Rice
+36483057	Gyros	44752435674	$9.99	Chicken & Lamb Gyro
+36483057	Gyros	44752435657	$9.99	Chicken Kofta on pita
+36483057	Gyros	44752435676	$8.99	Falafel On Pita
+36483057	Gyros	44752435677	$9.99	2 Pc Fish On Pita
+36483057	Gyros	44752435675	$10.99	Chicken Chapli Kabab on Pita
+36483057	Gyros	44752435697	$10.99	Beef Chapli Kabab on Pita
+36483057	Gyros	44752435722	$9.99	Mix Chapli Gyro
+36483057	Gyros	44753492884	$9.99	Chicken Gyro
+36483057	Gyros	44752435672	$13.99	Chicken Gyro
+36483057	Gyros	44752435673	$9.99	Lamb Gyro
+36483057	Sandwiches	44752435670	$7.99	Cheeseburger
+36483057	Sandwiches	44752435705	$10.99	Double Cheeseburger
+36483057	Sandwiches	44752435655	$7.99	Fish Sandwich
+36483057	Sandwiches	44752435671	$6.99	Chicken Sandwich
+36483057	Sandwiches	44752435656	$8.99	Shahzad's Spicy Crispy Chicken Sandwich
+36483057	Sandwiches	44752435704	$7.99	Crispy Chicken Burger
+36483057	Sandwiches	44752435687	$6.99	Veggie Burger
+36483057	Sandwiches	44752435669	$10.99	Chicken Cheese Steak
+36483057	Sandwiches	44752435668	$10.99	Philly Cheese Steak
+36483057	Wings And Tenders	44753492897	$9.99	6 Pc Chicken Tenders
+36483057	Wings And Tenders	44752435712	$9.99	6 Pc Wings
+36483057	Wings And Tenders	44752358431	$5.99	3 Pc Chicken Tenders
+36483057	Dessert	44752435709	$4.99	Chocolate cake
+36483057	Dessert	44752435711	$5.99	Baklava
+36483057	Dessert	44752435707	$5.99	Gulab Jamun
+36483057	Dessert	44753493363	$6.99	Dubai Chocolate cake
+36483057	Dessert	44752435714	$4.99	Red velvet cake
+36483057	Dessert	44752435706	$4.99	New York cheesecake
+36483057	Drinks	44752435686	$3.99	Snapple
+36483057	Drinks	44752435685	$1.99	Soda
+36483057	Drinks	44752435684	$1.99	Water
+36483057	Side Orders	44752435638	$4.99	6 Pcs Mozzarella Sticks
+36483057	Side Orders	44752435721	$5.99	4 Pc Falafel
+36483057	Side Orders	44752435646	$6.99	Waffle Fries Large
+36483057	Side Orders	44752435647	$6.99	Masala Fries Large
+36483057	Side Orders	44752435734	$3.99	Salad
+36483057	Side Orders	44752435683	$1.99	Pita
+36483057	Side Orders	44752435659	$4.99	Onion rings Small
+36483057	Side Orders	44752435641	$4.99	Masala Fries Small
+36483057	Side Orders	44752435636	$4.99	Curly Fries Small
+36483057	Side Orders	44752435679	$4.99	6 Pc Chicken Nuggets
+36483057	Side Orders	44752435635	$6.99	Onion Rings Large
+36483057	Side Orders	44752435642	$4.99	Waffle Fries Small
+36483057	Side Orders	44752435643	$6.99	Curly Fries Large
+36483057	Side Orders	44752435634	$9.99	8 Pc Falafel
+36483057	Side Orders	44752435681	$3.99	French Fries Small
+36483057	Side Orders	44752435640	$5.99	French Fries Large
+36483057	Sauces	44752435660	$0.75	BBQ
+36483057	Sauces	44752435661	$0.75	Green sauce
+36483057	Sauces	44752435699	$0.75	White Sauce
+36483057	Sauces	44752435702	$0.75	Hot Sauce
+36483057	Bag	44752435692	$0.59	Bag
+36483057	$12 Meals	45055822877	$12.00	6 pcs Chicken Tenders with Fries
+36483057	$12 Meals	45055822879	$12.00	Chicken Gyro with Fries
+36483057	$12 Meals	45055822878	$12.00	Crispy Chicken Burger with Fries

@@ -193,10 +193,11 @@ test("marks a dish off for the night, and it comes back by itself", async ({ pag
     expect(off.outOfStockUntil!.getTime()).toBeGreaterThan(Date.now());
 
     // The customer is told, and is not sent off to order something the kitchen
-    // has run out of.
+    // has run out of. Scoped to <main>: the header still offers to order from
+    // the shop, which is right — the kitchen is open, this one dish is off.
     await page.goto(`/menu/${slug}`);
     await expect(page.locator("main")).toContainText("Sold out");
-    await expect(page.getByRole("link", { name: /^Order now/ })).toHaveCount(0);
+    await expect(page.locator("main").getByRole("link", { name: /^Order now/ })).toHaveCount(0);
 
     // The manager page says when it is coming back, without being asked.
     await page.goto("/admin");

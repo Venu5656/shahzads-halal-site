@@ -78,7 +78,10 @@ test("the counter and the prices are the real ones", async ({ page }) => {
   // Ten platters, all photographed: the shoot covered Chapli Kabab Mix, which
   // had been on a placeholder, and Shrimp Platter joined the menu with it.
   await expect(stage).toContainText("10");
-  await expect(stage).toContainText("$11.99");
+  // New Brunswick's ordering prices, which is what somebody who has not picked
+  // a shop sees. $11.99 was the printed counter price for the cheapest
+  // platters and is not what any of the three shops charges online.
+  await expect(stage).toContainText("$12.99");
   await expect(stage.getByRole("button", { name: /Lamb & Chicken Mix/ })).toContainText("$13.99");
 });
 

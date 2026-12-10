@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && prisma migrate deploy && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -17,7 +17,9 @@
     "db:seed": "prisma db seed",
     "db:reset": "prisma migrate reset --force",
     "db:studio": "prisma studio",
-    "mail": "node scripts/mail.mjs"
+    "mail": "node scripts/mail.mjs",
+    "doordash:items": "node scripts/doordash-items.mjs",
+    "store:prices": "node scripts/store-prices.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

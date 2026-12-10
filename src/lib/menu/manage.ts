@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { requestMeta } from "@/lib/auth/request";
 import { STAFF_ROLES, requireRole } from "@/lib/auth/dal";
 import { parseDollarsToCents } from "@/lib/money";
+import { STORES, type StoreSlug } from "@/lib/stores";
 import { stockStateFor, type StockMode } from "./stock";
 import { preparePhoto } from "./photo";
 import { put } from "@vercel/blob";
@@ -32,13 +33,25 @@ export type ManagedItem = {
   slug: string;
   categoryName: string;
   categorySlug: string;
+  /** The counter price, and the fallback for any shop without one of its own. */
   basePriceCents: number | null;
+  /**
+   * Only the shops that charge something different. A shop absent here is on
+   * the counter price, which is most of the menu.
+   */
+  storePrices: Partial<Record<StoreSlug, number>>;
   isAvailable: boolean;
   outOfStockUntil: Date | null;
   lastPriceChangeAt: Date | null;
   description: string;
   imagePath: string;
 };
+
+/** What a shop actually charges: its own price, or the counter price. */
+export function priceAt(item: ManagedItem, store: StoreSlug | null): number | null {
+  if (store === null) return item.basePriceCents;
+  return item.storePrices[store] ?? item.basePriceCents;
+}
 
 /** Every item on the menu, in menu order, with its latest price change. */
 export async function listForManager(): Promise<ManagedItem[]> {
@@ -55,6 +68,7 @@ export async function listForManager(): Promise<ManagedItem[]> {
       description: true,
       imagePath: true,
       category: { select: { name: true, slug: true } },
+      storePrices: { select: { storeSlug: true, priceCents: true } },
       priceChanges: {
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -70,6 +84,9 @@ export async function listForManager(): Promise<ManagedItem[]> {
     categoryName: row.category.name,
     categorySlug: row.category.slug,
     basePriceCents: row.basePriceCents,
+    storePrices: Object.fromEntries(
+      row.storePrices.map((p) => [p.storeSlug, p.priceCents]),
+    ) as Partial<Record<StoreSlug, number>>,
     isAvailable: row.isAvailable,
     outOfStockUntil: row.outOfStockUntil,
     lastPriceChangeAt: row.priceChanges[0]?.createdAt ?? null,
@@ -81,15 +98,31 @@ export async function listForManager(): Promise<ManagedItem[]> {
 export type ManageResult = { ok: true; message: string } | { ok: false; error: string };
 
 /**
- * Sets a price, in dollars as typed.
+ * Sets a price, in dollars as typed, for one shop or for all of them.
  *
- * An empty box means "no price", which is a real state — a dish can be on the
- * board with the price still to be decided, and the menu says "ask in store"
- * rather than inventing a number. It is not the way to take something off for
- * the night: that is what the sold-out switch is for, and an unpriced item
- * stays unpriced until somebody types a number.
+ * `store` null is the counter price: the number every shop falls back to, and
+ * what this did before there were three shops. A slug sets that shop's price
+ * alone, which is what the three shops actually need — Sayreville charges
+ * $14.00 for Chicken Over Rice and New Brunswick $12.99, and a single column
+ * could only ever be right about one of them.
+ *
+ * An empty box means two different things, and the difference matters:
+ *
+ *   - on the counter price, "no price", which is a real state. A dish can be
+ *     on the board with the price still to be decided and the menu says "ask
+ *     in store" rather than inventing a number.
+ *   - on a shop, "same as the counter price" — it removes that shop's own
+ *     price rather than making the dish unorderable there. Emptying one shop's
+ *     box must never be a way to accidentally hide a dish.
+ *
+ * Neither is how you take something off for the night. That is the sold-out
+ * switch.
  */
-export async function setPrice(itemId: string, dollars: string): Promise<ManageResult> {
+export async function setPrice(
+  itemId: string,
+  dollars: string,
+  store: StoreSlug | null = null,
+): Promise<ManageResult> {
   const user = await requireRole(STAFF_ROLES);
 
   const trimmed = dollars.trim();
@@ -98,7 +131,12 @@ export async function setPrice(itemId: string, dollars: string): Promise<ManageR
     try {
       newPriceCents = parseDollarsToCents(trimmed);
     } catch {
-      return { ok: false, error: "Type a price like 14.50 — or leave it empty for no price." };
+      return {
+        ok: false,
+        error: store
+          ? "Type a price like 14.50 — or leave it empty to use the counter price."
+          : "Type a price like 14.50 — or leave it empty for no price.",
+      };
     }
     // A hundred-dollar gyro is a typo, and a typo on a live menu is a refund
     // argument at the counter. The ceiling is generous and the floor is not
@@ -110,19 +148,48 @@ export async function setPrice(itemId: string, dollars: string): Promise<ManageR
 
   const item = await prisma.menuItem.findUnique({
     where: { id: itemId },
-    select: { id: true, name: true, basePriceCents: true },
+    select: {
+      id: true,
+      name: true,
+      basePriceCents: true,
+      storePrices: store ? { where: { storeSlug: store } } : false,
+    },
   });
   if (!item) return { ok: false, error: "That item is no longer on the menu." };
-  if (item.basePriceCents === newPriceCents) {
-    return { ok: true, message: `${item.name} is already that price.` };
+
+  const where = { storeSlug: store ?? "", menuItemId: item.id };
+  const shopName = store ? (STORES.find((s) => s.slug === store)?.name ?? store) : null;
+  const oldPriceCents = store
+    ? (item.storePrices?.[0]?.priceCents ?? null)
+    : item.basePriceCents;
+
+  if (oldPriceCents === newPriceCents) {
+    return {
+      ok: true,
+      message: shopName
+        ? `${item.name} is already that price at ${shopName}.`
+        : `${item.name} is already that price.`,
+    };
   }
 
+  // The price and its history move together, or neither moves. A history that
+  // can drift from the number cannot answer the question it exists for.
   await prisma.$transaction([
-    prisma.menuItem.update({ where: { id: item.id }, data: { basePriceCents: newPriceCents } }),
+    store === null
+      ? prisma.menuItem.update({ where: { id: item.id }, data: { basePriceCents: newPriceCents } })
+      : newPriceCents === null
+        ? // Back to the counter price, rather than unpriced at this shop.
+          prisma.storePrice.deleteMany({ where })
+        : prisma.storePrice.upsert({
+            where: { storeSlug_menuItemId: where },
+            create: { ...where, priceCents: newPriceCents },
+            update: { priceCents: newPriceCents },
+          }),
     prisma.priceChange.create({
       data: {
         menuItemId: item.id,
-        oldPriceCents: item.basePriceCents,
+        storeSlug: store,
+        oldPriceCents,
         newPriceCents,
         changedById: user.id,
         // Snapshotted, so the history still says who after the account goes.
@@ -132,6 +199,15 @@ export async function setPrice(itemId: string, dollars: string): Promise<ManageR
   ]);
 
   revalidateMenu();
+  if (store !== null) {
+    return {
+      ok: true,
+      message:
+        newPriceCents === null
+          ? `${item.name} is back on the counter price at ${shopName}.`
+          : `${item.name} updated at ${shopName}.`,
+    };
+  }
   return {
     ok: true,
     message: newPriceCents === null ? `${item.name} has no price now.` : `${item.name} updated.`,
