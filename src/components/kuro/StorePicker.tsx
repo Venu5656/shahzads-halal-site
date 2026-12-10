@@ -7,7 +7,9 @@ import { fullAddress, prettyPhone, STORES, type Store } from "@/lib/stores";
  * Sits beside "Order now" because that is the only place it means anything:
  * the button and the shop it points at should be read in one glance, and a
  * picker anywhere else on the page invites somebody to change it without
- * noticing what it changed.
+ * noticing what it changed. On a phone that is the line directly underneath,
+ * which is near enough and leaves room to say "Ordering from New Brunswick"
+ * in full rather than abbreviating it to a place name and an arrow.
  *
  * Built from <details> and three small forms, so it is a server component and
  * works with no JavaScript. The panel closes by itself when a shop is chosen,
@@ -39,7 +41,7 @@ export function StorePicker({ store, chosen }: { store: Store; chosen: boolean }
           <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z" />
           <circle cx="12" cy="10" r="2.5" />
         </svg>
-        <span className="hidden sm:inline">Ordering from</span>
+        <span>Ordering from</span>
         <strong className="font-semibold" style={{ color: "var(--ink)" }}>
           {store.name}
         </strong>
@@ -49,7 +51,7 @@ export function StorePicker({ store, chosen }: { store: Store; chosen: boolean }
       </summary>
 
       <div
-        className="absolute top-[calc(100%+10px)] right-0 z-50 w-[272px] overflow-hidden rounded-2xl border shadow-[0_30px_60px_-20px_#000]"
+        className="absolute top-[calc(100%+10px)] left-0 z-50 w-full overflow-hidden rounded-2xl border shadow-[0_30px_60px_-20px_#000] md:right-0 md:left-auto md:w-[272px]"
         style={{ borderColor: "var(--line-strong)", background: "var(--bg-panel)" }}
       >
         <p

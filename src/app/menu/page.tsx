@@ -4,7 +4,8 @@ import { MenuBrowser } from "@/components/menu/MenuBrowser";
 import "../kuro.css";
 import { KuroHeader } from "@/components/kuro/KuroHeader";
 import { getMenu } from "@/lib/menu/queries";
-import { chosenStore } from "@/lib/store-choice";
+import { chosenStore, shouldAskForStore } from "@/lib/store-choice";
+import { StorePrompt } from "@/components/kuro/StorePrompt";
 
 /**
  * Never cached.
@@ -30,10 +31,12 @@ export const metadata: Metadata = {
 
 export default async function MenuPage() {
   const store = await chosenStore();
+  const askForStore = await shouldAskForStore();
   const categories = await getMenu(store.slug);
 
   return (
     <>
+      {askForStore ? <StorePrompt /> : null}
       <KuroHeader />
       <main className="wrap pt-10 pb-28 sm:pt-14">
       <div className="mb-9 flex flex-wrap items-end justify-between gap-6">

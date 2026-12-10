@@ -57,7 +57,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
 
   return (
     <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader />
+      <KuroHeader showStorePicker={false} />
       <main className="mx-auto max-w-[760px] px-6 pt-8 pb-24 sm:px-10">
         <Link href="/admin/offers" className="kuro-label" style={{ color: "var(--muted)" }}>
           ← Offers

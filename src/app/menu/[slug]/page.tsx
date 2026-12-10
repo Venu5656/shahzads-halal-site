@@ -8,7 +8,8 @@ import { formatCents } from "@/lib/money";
 import { isSoldOut, startingPriceCents } from "@/lib/menu/pricing";
 import { cutoutShadow } from "@/lib/menu/images";
 import { getMenuItem } from "@/lib/menu/queries";
-import { chosenStore } from "@/lib/store-choice";
+import { chosenStore, shouldAskForStore } from "@/lib/store-choice";
+import { StorePrompt } from "@/components/kuro/StorePrompt";
 
 /**
  * Never cached.
@@ -62,6 +63,7 @@ export async function generateMetadata({
  */
 export default async function MenuItemPage({ params }: { params: Promise<{ slug: string }> }) {
   const store = await chosenStore();
+  const askForStore = await shouldAskForStore();
   const item = await getMenuItem((await params).slug, store.slug);
   if (!item) notFound();
 
@@ -70,6 +72,7 @@ export default async function MenuItemPage({ params }: { params: Promise<{ slug:
 
   return (
     <>
+      {askForStore ? <StorePrompt /> : null}
       <KuroHeader />
       <main className="pb-24">
       <div className="relative aspect-[16/10] w-full overflow-hidden sm:aspect-[21/9]">

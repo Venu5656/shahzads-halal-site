@@ -23,6 +23,16 @@ import { isStoreSlug, storeBySlug, type Store } from "@/lib/stores";
 
 export const STORE_COOKIE = "store";
 
+/**
+ * Set once somebody has been asked, whether or not they answered.
+ *
+ * Separate from the choice itself on purpose. Treating "dismissed the
+ * question" as "chose New Brunswick" would put a decision in their mouth and
+ * then show it back to them as settled — and the whole reason the question
+ * exists is that the three shops charge different prices.
+ */
+export const STORE_PROMPT_COOKIE = "store_asked";
+
 /** A year. Long enough that a regular never picks twice. */
 export const STORE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
@@ -42,4 +52,18 @@ export async function chosenStore(): Promise<Store> {
 export async function hasChosenStore(): Promise<boolean> {
   const jar = await cookies();
   return isStoreSlug(jar.get(STORE_COOKIE)?.value);
+}
+
+/**
+ * Whether to put the question in front of them.
+ *
+ * Only on their first visit, and only until they have either chosen or waved
+ * it away. A prompt that comes back every page is a cookie banner, and people
+ * learn to dismiss those without reading — which would defeat the point, since
+ * somebody in Paterson who never answers is quoted New Brunswick's prices.
+ */
+export async function shouldAskForStore(): Promise<boolean> {
+  const jar = await cookies();
+  if (isStoreSlug(jar.get(STORE_COOKIE)?.value)) return false;
+  return jar.get(STORE_PROMPT_COOKIE)?.value !== "1";
 }

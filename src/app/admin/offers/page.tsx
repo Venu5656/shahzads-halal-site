@@ -45,7 +45,7 @@ export default async function OffersPage() {
 
   return (
     <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader />
+      <KuroHeader showStorePicker={false} />
       <main className="mx-auto max-w-[840px] px-6 pt-8 pb-24 sm:px-10">
         <p className="kuro-label kuro-label-accent">Manager</p>
         <h1 className="kuro-serif mt-4 text-[clamp(34px,5vw,54px)]">Offers.</h1>

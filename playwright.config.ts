@@ -23,6 +23,34 @@ export default defineConfig({
   use: {
     baseURL,
     trace: "on-first-retry",
+    /*
+     * Every test starts as somebody who has already picked a shop.
+     *
+     * A first-time visitor gets the "which shop?" card over the page, which
+     * is the point of it — but it also means every test that clicks anything
+     * would be clicking through an overlay. Setting the cookie here keeps
+     * that one behaviour out of the other hundred and fifty tests.
+     *
+     * The tests that are ABOUT the card clear these cookies first, which is
+     * the honest way round: the unusual state is declared where it matters
+     * rather than assumed everywhere.
+     */
+    storageState: {
+      origins: [],
+      cookies: ["store=new-brunswick", "store_asked=1"].map((pair) => {
+        const [name, value] = pair.split("=");
+        return {
+          name: name!,
+          value: value!,
+          domain: "127.0.0.1",
+          path: "/",
+          expires: -1,
+          httpOnly: true,
+          secure: false,
+          sameSite: "Lax" as const,
+        };
+      }),
+    },
   },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },

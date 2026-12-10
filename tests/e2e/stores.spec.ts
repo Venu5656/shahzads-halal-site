@@ -22,6 +22,7 @@ import { storeBySlug } from "../../src/lib/stores";
  */
 
 const NB = storeBySlug("new-brunswick");
+const SAYREVILLE = storeBySlug("sayreville");
 const PATERSON = storeBySlug("paterson");
 
 /** Open the picker and choose a shop by name. */
@@ -38,12 +39,75 @@ function dishOrderLink(page: Page) {
 }
 
 test("starts somebody who has not chosen at one shop rather than nowhere", async ({ page }) => {
+  // Waved the question away rather than answering it: they are on the default
+  // shop and everything still has to work.
+  await asFirstVisit(page);
+  await page.getByRole("button", { name: /Not now/ }).click();
+
   await page.goto("/menu/chicken-over-rice");
   await expect(page.locator("header details summary")).toContainText(NB.name);
   await expect(dishOrderLink(page)).toHaveAttribute(
     "href",
     new RegExp(NB.doordashStoreId),
   );
+});
+
+/* ------------------------------------------------- being asked, once ----- */
+
+/** Clears the cookies the config pre-sets, so this is a first visit. */
+async function asFirstVisit(page: Page) {
+  await page.goto("/");
+  await page.context().clearCookies();
+  await page.goto("/");
+}
+
+test("asks a first-time visitor which shop, and says why", async ({ page }) => {
+  await asFirstVisit(page);
+
+  const card = page.getByRole("dialog");
+  await expect(card).toBeVisible();
+  // The reason is the part that earns an answer. "Choose a location" is the
+  // kind of thing people dismiss without reading.
+  await expect(card).toContainText(/prices/i);
+  for (const name of [NB.name, SAYREVILLE.name, PATERSON.name]) {
+    await expect(card).toContainText(name);
+  }
+});
+
+test("answering it sets the shop and does not ask again", async ({ page }) => {
+  await asFirstVisit(page);
+  await page.getByRole("dialog").getByRole("button", { name: new RegExp(PATERSON.name) }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("header details summary")).toContainText(PATERSON.name);
+
+  // And it stays gone, which is the difference between a question and a
+  // cookie banner.
+  for (const path of ["/menu", "/menu/chicken-over-rice", "/"]) {
+    await page.goto(path);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  }
+});
+
+test("waving it away does not put a choice in their mouth", async ({ page }) => {
+  await asFirstVisit(page);
+  await page.getByRole("button", { name: /Not now/ }).click();
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Still asked no more, still on the default — but the picker must not imply
+  // they chose it, so the panel shows no shop ticked.
+  await page.goto("/menu");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator("header details summary")).toContainText(NB.name);
+});
+
+test("does not interrupt the manager with it", async ({ page }) => {
+  // A question about which shop to order from, on the screen where Shahzad
+  // edits the menu, would be a question about nothing.
+  await asFirstVisit(page);
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/login/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("sends the order to the shop the customer picked", async ({ page }) => {

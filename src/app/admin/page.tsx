@@ -110,7 +110,7 @@ export default async function AdminPage({
 
   return (
     <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader />
+      <KuroHeader showStorePicker={false} />
 
       <main className="mx-auto max-w-[1100px] px-6 pt-8 pb-24 sm:px-10">
         <div className="flex flex-wrap items-end justify-between gap-6">

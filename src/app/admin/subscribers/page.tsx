@@ -57,7 +57,7 @@ export default async function SubscribersPage({
 
   return (
     <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader />
+      <KuroHeader showStorePicker={false} />
 
       <main className="mx-auto max-w-[1100px] px-6 pt-8 pb-24 sm:px-10">
         <Link href="/admin" className="kuro-label" style={{ color: "var(--muted)" }}>

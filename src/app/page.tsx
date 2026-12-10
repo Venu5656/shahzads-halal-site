@@ -8,7 +8,8 @@ import { SauceStage } from "@/components/kuro/SauceStage";
 import { HoursDial } from "@/components/kuro/HoursDial";
 import { JoinSection } from "@/components/join/JoinSection";
 import { getMenu } from "@/lib/menu/queries";
-import { chosenStore } from "@/lib/store-choice";
+import { chosenStore, shouldAskForStore } from "@/lib/store-choice";
+import { StorePrompt } from "@/components/kuro/StorePrompt";
 import { SAUCES } from "@/lib/menu-data";
 import {
   DAY_NAMES,
@@ -41,6 +42,7 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const shop = await chosenStore();
+  const askForStore = await shouldAskForStore();
   const menu = await getMenu(shop.slug);
 
   const now = nyNow();
@@ -79,6 +81,7 @@ export default async function HomePage() {
 
   return (
     <div className="kuro">
+      {askForStore ? <StorePrompt /> : null}
       <KuroHeader />
 
       <main>

@@ -19,7 +19,7 @@ export default async function NewOfferPage() {
 
   return (
     <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader />
+      <KuroHeader showStorePicker={false} />
       <main className="mx-auto max-w-[640px] px-6 pt-8 pb-24 sm:px-10">
         <Link href="/admin/offers" className="kuro-label" style={{ color: "var(--muted)" }}>
           ← Offers

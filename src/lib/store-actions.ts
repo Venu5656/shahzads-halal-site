@@ -3,7 +3,7 @@
 import { cookies, headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { isStoreSlug } from "@/lib/stores";
-import { STORE_COOKIE, STORE_COOKIE_MAX_AGE } from "@/lib/store-choice";
+import { STORE_COOKIE, STORE_COOKIE_MAX_AGE, STORE_PROMPT_COOKIE } from "@/lib/store-choice";
 
 /**
  * Choosing a shop.
@@ -51,7 +51,35 @@ export async function chooseStore(formData: FormData): Promise<void> {
     secure: await servedOverHttps(),
   });
 
+  // Choosing answers the question, so it is not asked again.
+  jar.set(STORE_PROMPT_COOKIE, "1", {
+    path: "/",
+    maxAge: STORE_COOKIE_MAX_AGE,
+    sameSite: "lax",
+    httpOnly: true,
+    secure: await servedOverHttps(),
+  });
+
   // Every order link on every page is built from this, so the whole tree is
   // stale the instant it changes.
+  revalidatePath("/", "layout");
+}
+
+/**
+ * "Not now."
+ *
+ * Records that they were asked, and nothing else. They stay on the default
+ * shop, the picker goes on saying so rather than claiming they chose it, and
+ * the question does not come back.
+ */
+export async function dismissStorePrompt(): Promise<void> {
+  const jar = await cookies();
+  jar.set(STORE_PROMPT_COOKIE, "1", {
+    path: "/",
+    maxAge: STORE_COOKIE_MAX_AGE,
+    sameSite: "lax",
+    httpOnly: true,
+    secure: await servedOverHttps(),
+  });
   revalidatePath("/", "layout");
 }
