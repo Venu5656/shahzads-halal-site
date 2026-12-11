@@ -12,16 +12,35 @@
 # regenerate. Nothing breaks when an id goes stale: an unmatched dish falls
 # back to the store's menu page.
 #
+# Six prices here were CORRECTED by hand against each store's own item page
+# on 2026-12-10, because the menu listing and the item page disagreed:
+#
+#   New Brunswick  Lamb Over Rice        listed $13.99, charges $12.99
+#   New Brunswick  Falafel Over Rice     listed $12.99, charges $11.99
+#   New Brunswick  2 Pc Fish Over Rice   listed $13.99, charges $12.99
+#   Paterson       Chicken Over Rice     listed $13.99, charges $12.99
+#   Paterson       Lamb Over Rice        listed $13.99, charges $12.99
+#   Paterson       Falafel Over Rice     listed $12.99, charges $11.99
+#
+# All six are plain protein-over-rice, all overstated by exactly $1, and all
+# at the two stores whose prices end in .99. Sayreville's round-number prices
+# were right on all nine of its platters. It reads like a price cut DoorDash
+# applied to the item pages that their menu listing had not caught up with.
+#
+# So: do not trust a regenerated listing on these items. Open the dish on the
+# store's own page and read the add-to-cart button, which is the number the
+# customer actually pays.
+#
 # 25676460 = New Brunswick, 2565313 = Sayreville, 36483057 = Paterson
 25676460	Signature Platters	44373243548	$13.99	Chicken & Lamb Over Rice
-25676460	Signature Platters	44373243492	$13.99	Lamb Over Rice
-25676460	Signature Platters	44373243545	$12.99	Falafel Over Rice
+25676460	Signature Platters	44373243492	$12.99	Lamb Over Rice
+25676460	Signature Platters	44373243545	$11.99	Falafel Over Rice
 25676460	Signature Platters	44373243488	$12.99	Kofta Kebab Over Rice
 25676460	Signature Platters	44750181272	$12.99	Shrimp Basket Over Rice
 25676460	Signature Platters	44373243522	$13.99	Chicken Chapli Kebab Over Rice
 25676460	Signature Platters	44709097155	$13.99	Chicken & Beef Chapli Kebab Over Rice
 25676460	Signature Platters	44373243511	$13.99	Beef Chapli Kabab Over Rice
-25676460	Signature Platters	44373243546	$13.99	2 Pc Fish Over Rice
+25676460	Signature Platters	44373243546	$12.99	2 Pc Fish Over Rice
 25676460	Signature Platters	44373243550	$12.99	Chicken Over Rice
 25676460	Signature Platters	44726806651	$14.99	Beef and Chicken Chapli Over Rice
 25676460	Sandwiches	44373243541	$6.99	Chicken Sandwich
@@ -144,12 +163,12 @@
 36483057	Signature Platters	44753492882	$13.99	Chicken & Lamb Over Rice
 36483057	Signature Platters	44752435701	$13.99	Beef Chapli Kabab Over Rice
 36483057	Signature Platters	44752435724	$12.99	Kofta Kebab Over Rice
-36483057	Signature Platters	44752435667	$12.99	Falafel Over Rice
+36483057	Signature Platters	44752435667	$11.99	Falafel Over Rice
 36483057	Signature Platters	44752435658	$13.99	Chicken & Beef Chapli Kebab Mix Over Rice
 36483057	Signature Platters	44752435690	$13.99	Chicken Chapli Kebab Over Rice
 36483057	Signature Platters	44752435637	$12.99	Shrimp Basket Over Rice
-36483057	Signature Platters	44752435720	$13.99	Lamb Over Rice
-36483057	Signature Platters	44753492880	$13.99	Chicken Over Rice
+36483057	Signature Platters	44752435720	$12.99	Lamb Over Rice
+36483057	Signature Platters	44753492880	$12.99	Chicken Over Rice
 36483057	Gyros	44752435674	$9.99	Chicken & Lamb Gyro
 36483057	Gyros	44752435657	$9.99	Chicken Kofta on pita
 36483057	Gyros	44752435676	$8.99	Falafel On Pita

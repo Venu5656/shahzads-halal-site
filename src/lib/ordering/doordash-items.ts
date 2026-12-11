@@ -17,20 +17,20 @@ export const DOORDASH_ITEMS: Record<string, Partial<Record<StoreSlug, DoordashIt
   "chicken-over-rice": {
     "new-brunswick": { itemId: "44373243550", priceCents: 1299 },
     "sayreville": { itemId: "44752435560", priceCents: 1400 },
-    "paterson": { itemId: "44753492880", priceCents: 1399 },
+    "paterson": { itemId: "44753492880", priceCents: 1299 },
   },
   "lamb-over-rice": {
-    "new-brunswick": { itemId: "44373243492", priceCents: 1399 },
+    "new-brunswick": { itemId: "44373243492", priceCents: 1299 },
     "sayreville": { itemId: "44752435618", priceCents: 1400 },
-    "paterson": { itemId: "44752435720", priceCents: 1399 },
+    "paterson": { itemId: "44752435720", priceCents: 1299 },
   },
   "falafel-over-rice": {
-    "new-brunswick": { itemId: "44373243545", priceCents: 1299 },
+    "new-brunswick": { itemId: "44373243545", priceCents: 1199 },
     "sayreville": { itemId: "44752435565", priceCents: 1400 },
-    "paterson": { itemId: "44752435667", priceCents: 1299 },
+    "paterson": { itemId: "44752435667", priceCents: 1199 },
   },
   "fish-over-rice": {
-    "new-brunswick": { itemId: "44373243546", priceCents: 1399 },
+    "new-brunswick": { itemId: "44373243546", priceCents: 1299 },
     "sayreville": { itemId: "44752435564", priceCents: 1400 },
   },
   "shrimp-platter": {
