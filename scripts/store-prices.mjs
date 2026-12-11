@@ -73,6 +73,7 @@ async function main() {
   const already = new Map(existing.map((r) => [`${r.storeSlug}:${r.menuItemId}`, r.priceCents]));
 
   const writes = [];
+  const removals = [];
   const kept = [];
   const noDoordashPrice = [];
 
@@ -91,10 +92,19 @@ async function main() {
       }
       if (current === priceCents) continue;
       // A row that just repeats the counter price earns nothing and costs
-      // something: it has to be maintained, and it quietly stops a counter
-      // price edit from reaching that shop. Most of the menu is the same
+      // something: it has to be maintained, it quietly stops a counter price
+      // edit from reaching that shop, and the manager labels it "Paterson
+      // only" when it is nothing of the kind. Most of the menu is the same
       // price everywhere, so only the differences are written down.
-      if (current === undefined && priceCents === dish.basePriceCents) continue;
+      if (priceCents === dish.basePriceCents) {
+        // An existing row that has become redundant — because the price was
+        // corrected down to the counter price — is removed rather than left
+        // sitting there saying something untrue.
+        if (current !== undefined) {
+          removals.push({ dish, storeSlug, current, priceCents });
+        }
+        continue;
+      }
       writes.push({ dish, storeSlug, priceCents, from: current ?? dish.basePriceCents });
     }
   }
@@ -103,6 +113,12 @@ async function main() {
     const was = w.from === null ? "unpriced" : money(w.from);
     console.log(
       `${w.storeSlug.padEnd(14)} ${w.dish.name.slice(0, 34).padEnd(34)} ${was.padStart(9)} -> ${money(w.priceCents)}`,
+    );
+  }
+
+  for (const r of removals) {
+    console.log(
+      `${r.storeSlug.padEnd(14)} ${r.dish.name.slice(0, 34).padEnd(34)} ${money(r.current).padStart(9)} -> counter price (${money(r.priceCents)}), row removed`,
     );
   }
 
@@ -122,22 +138,29 @@ async function main() {
   }
 
   if (dryRun) {
-    console.log(`\n--dry-run: nothing written. ${writes.length} rows would change.`);
+    console.log(
+      `\n--dry-run: nothing written. ${writes.length} rows would change, ${removals.length} would be removed.`,
+    );
     return;
   }
 
   // One transaction: a half-applied price list is a menu that disagrees with
   // itself, and it would be live the moment the first row landed.
-  await prisma.$transaction(
-    writes.map((w) =>
+  await prisma.$transaction([
+    ...writes.map((w) =>
       prisma.storePrice.upsert({
         where: { storeSlug_menuItemId: { storeSlug: w.storeSlug, menuItemId: w.dish.id } },
         create: { storeSlug: w.storeSlug, menuItemId: w.dish.id, priceCents: w.priceCents },
         update: { priceCents: w.priceCents },
       }),
     ),
-  );
-  console.log(`\nWrote ${writes.length} shop prices.`);
+    ...removals.map((r) =>
+      prisma.storePrice.deleteMany({
+        where: { storeSlug: r.storeSlug, menuItemId: r.dish.id },
+      }),
+    ),
+  ]);
+  console.log(`\nWrote ${writes.length} shop prices, removed ${removals.length}.`);
 }
 
 main()
