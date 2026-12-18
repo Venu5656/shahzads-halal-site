@@ -1,28 +1,39 @@
 # Getting the shop's email working
 
-## Status — most of this is already done
+## Status — this is DONE, in production
 
-`shahzadshalalfoods.com` was **verified in Resend on 2026-11-29**, and all
-four DNS records are live and correct:
+Nothing here is outstanding. Verified against the live Resend logs on
+2026-12-18:
 
-| Record | Name | Status |
-|---|---|---|
-| DKIM | `resend._domainkey` | present |
-| SPF | `send` | `v=spf1 include:_spf.forge.rmta.net ~all` |
-| MX | `send` | `10 feedback.forge.rmta.net` |
-| DMARC | `_dmarc` | `v=DMARC1; p=none;` |
+* `shahzadshalalfoods.com` was verified in Resend on 29 November.
+* All four DNS records are live: DKIM on `resend._domainkey`, SPF and the
+  return-path MX on `send`, and DMARC on `_dmarc`.
+* `RECEIPT_FROM_EMAIL` **is set in production** to
+  `Shahzad's Halal Food <hello@shahzadshalalfoods.com>`.
+* Real mail is being delivered to external recipients — a list
+  confirmation reached a `@yahoo.com` address, which the Resend sandbox
+  would have refused.
 
-Trying to add the domain again returns *"the domain has been registered
-already"*, which is Resend refusing a duplicate rather than a fault.
+**How this was briefly misread.** The local `.env` has
+`RECEIPT_FROM_EMAIL=""`, and that was taken as the production state
+without checking. It is not: production is configured separately in
+Vercel, where the variable was created as **Secret** type — so
+`vercel env pull` returns `[SENSITIVE]` rather than the value, and the
+only way to see what the site sends as is to read the Resend logs. The
+local file has since been set to match.
 
-**What is left is one environment variable in production**, step 4 below.
-Until it is set the code falls back to `onboarding@resend.dev` — Resend's
-sandbox address, which only delivers to the Resend account owner's own
-inbox. A verified domain nothing is configured to send from is the same as
-no verified domain, which is why this looked worse than it was.
+Two small things remain, neither blocking:
 
-Steps 1 to 3 and step 5 are kept below as the record of what was done, and
-for whoever sets up the second shop's domain later.
+1. **`hello@` receives nothing.** A customer replying to a receipt writes
+   into a void. Make it an alias forwarding to a mailbox somebody reads.
+2. **DMARC has no `rua=`**, so nobody gets the reports that would show
+   somebody spoofing the shop. Add
+   `v=DMARC1; p=none; rua=mailto:<an address somebody reads>` when
+   convenient.
+
+The rest of this document is the record of how the domain was set up, and
+the instructions for whoever sets up a sending domain for the second
+business when Sayreville and Paterson go live.
 
 ---
 
