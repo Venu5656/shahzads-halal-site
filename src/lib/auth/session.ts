@@ -22,6 +22,9 @@ export const sessionUserSelect = {
   /// The permission boundary for a STAFF login — see requireKitchen in dal.ts.
   /// Carried on the session user so the gate never has to re-query for it.
   storeSlug: true,
+  /// Switched-off logins. Carried here so every request that resolves a
+  /// session re-checks it — see validateSessionToken.
+  disabledAt: true,
   pointsBalance: true,
   createdAt: true,
 } as const;
@@ -50,6 +53,21 @@ export async function validateSessionToken(token: string) {
     include: { user: { select: sessionUserSelect } },
   });
   if (!session) return null;
+
+  /*
+   * A login switched off in the back office stops working HERE, on the very
+   * next request, not at the next sign-in.
+   *
+   * setLoginDisabled already deletes the session rows, so this is the
+   * narrower second check: a session created in the moment between the
+   * password being accepted and the switch being thrown would otherwise
+   * survive for its full fortnight. The shared tablet on the counter is
+   * exactly the session nobody will think to close.
+   */
+  if (session.user.disabledAt) {
+    await prisma.session.deleteMany({ where: { id } });
+    return null;
+  }
 
   const now = Date.now();
   if (session.expiresAt.getTime() <= now) {

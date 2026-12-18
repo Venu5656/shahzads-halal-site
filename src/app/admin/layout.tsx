@@ -43,6 +43,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/subscribers", label: "The list", hint: "Who hears from you" },
       ],
     },
+    {
+      title: "The shop",
+      items: [
+        { href: "/admin/people", label: "Logins", hint: "Who can get in" },
+      ],
+    },
   ];
 
   return (

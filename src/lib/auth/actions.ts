@@ -93,6 +93,7 @@ export async function login(_prev: FormState, form: FormData): Promise<FormState
       email: true,
       passwordHash: true,
       emailVerifiedAt: true,
+      disabledAt: true,
       // Decides where they land after signing in — see homeFor.
       role: true,
     },
@@ -113,6 +114,18 @@ export async function login(_prev: FormState, form: FormData): Promise<FormState
     // must not be told that a half-made account exists.
     return { error: BAD_CREDENTIALS, values };
   }
+
+  /*
+   * A login the back office has switched off.
+   *
+   * Checked here, AFTER the password has been verified and the attempt
+   * recorded, rather than up with the lookup: refusing early would make this
+   * endpoint answer "that password is right but the account is off", which
+   * tells a stranger holding a leaked shop password that they have the right
+   * password. Same sentence as a wrong one, for the same reason the unknown
+   * account gets it.
+   */
+  if (user.disabledAt) return { error: BAD_CREDENTIALS, values };
 
   // The password was right, so we may talk about this account: sending them
   // somewhere useful is not a leak, it is the point of verification. No new
@@ -167,12 +180,14 @@ export async function sendLoginCode(_prev: FormState, form: FormData): Promise<F
   const { email } = parsed.data;
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true, email: true, disabledAt: true },
   });
 
   // The send is rate-limited inside issueLoginCode, and a refusal reads the
-  // same as a success here for the same reason an unknown address does.
-  if (user) await issueLoginCode(user);
+  // same as a success here for the same reason an unknown address does. A
+  // login the back office has switched off is treated as the unknown address
+  // it now effectively is — no code is sent, and the sentence is the same.
+  if (user && !user.disabledAt) await issueLoginCode(user);
 
   return { notice: CODE_SENT, values: { ...values, sent: "1" } };
 }
@@ -213,7 +228,7 @@ export async function loginWithCode(_prev: FormState, form: FormData): Promise<F
 
   const user = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, role: true },
+    select: { id: true, role: true, disabledAt: true },
   });
 
   // An unknown address still records a failure, so the lockout cannot be
@@ -235,6 +250,19 @@ export async function loginWithCode(_prev: FormState, form: FormData): Promise<F
           : "That code isn't right.",
       values,
     };
+  }
+
+  /*
+   * A switched-off login, after a code that checked out.
+   *
+   * Told plainly, unlike the password path: holding a working code proves
+   * this inbox, so there is nothing left to withhold, and "that code isn't
+   * right" would send somebody round the resend loop for an account that is
+   * never going to open. No code should have been issued for it at all —
+   * this is the one already in the inbox when the switch was thrown.
+   */
+  if (user.disabledAt) {
+    return { error: "That login has been switched off. Ask the manager.", values };
   }
 
   // Reading the code proves the address, which is the only proof this

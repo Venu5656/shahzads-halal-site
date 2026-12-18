@@ -62,6 +62,18 @@ model User {
   /// read-cache so a menu page does not sum the ledger on every render, and it
   /// is rebuildable from the ledger at any time.
   pointsBalance   Int       @default(0)
+  /// When this login was switched off, or null while it works.
+  ///
+  /// A shop login is shared and its password gets written down, so it has to
+  /// be revocable without deleting the row — the row owns orders, price
+  /// changes and the audit trail, and none of that should vanish because
+  /// somebody left. Checked when a password is verified AND on every request
+  /// that resolves a session, so switching it off ends the tablet's session
+  /// already open on the counter.
+  ///
+  /// A timestamp rather than a flag: "when did this stop working" is the
+  /// question somebody asks afterwards.
+  disabledAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   lastLoginAt     DateTime?
@@ -80,6 +92,7 @@ model User {
 
   @@index([role])
   @@index([storeSlug, role])
+  @@index([role, disabledAt])
 }
 
 /// A signed-in device. The browser holds a random token; only its SHA-256
