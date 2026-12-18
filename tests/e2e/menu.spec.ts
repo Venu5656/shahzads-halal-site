@@ -121,7 +121,9 @@ test("sells dips and drinks as their own items", async ({ page }) => {
   await page.goto("/menu");
 
   // The pots of sauce are sides now. Searching finds them wherever they live.
-  await page.getByPlaceholder("Search").fill("tahini");
+  // Through findDish, which retries the typing: a bare fill-then-assert
+  // races the re-render, and this file has been caught by that before.
+  await findDish(page, "Tahini");
   await expect(
     page.locator("article").filter({ has: page.getByRole("heading", { name: "Tahini", exact: true }) }),
   ).toContainText("$0.75");

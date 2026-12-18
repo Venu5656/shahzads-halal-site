@@ -44,9 +44,28 @@ export const PICKUP_LEAD_MINUTES = 20;
 /**
  * Online ordering closes this many minutes before the kitchen does, so the
  * last ticket can actually be cooked and collected before the shutters come
- * down. The store closes at 3:00 AM, so the last order goes in at 2:40 AM.
+ * down. The store closes at 3:00 AM, so the last order goes in at 2:45 AM.
+ *
+ * Fifteen rather than twenty, at the owner's call. It is deliberately less
+ * than PICKUP_LEAD_MINUTES: the last order of the night is one the shop
+ * expects to still be finishing as it closes, not one that must be out of
+ * the door by three.
  */
-export const LAST_ORDER_BEFORE_CLOSE_MINUTES = 20;
+export const LAST_ORDER_BEFORE_CLOSE_MINUTES = 15;
+
+/**
+ * How long an unpaid order holds its place before it is cancelled.
+ *
+ * Five minutes, which is a card payment with a fumbled CVV, not a change of
+ * mind. It used to be thirty and nothing ever swept them, so abandoned
+ * orders simply accumulated — and at the end of a night the kitchen could
+ * not tell a ticket somebody was still paying for from one nobody would
+ * ever collect.
+ *
+ * Short enough to be honest with the customer too: the checkout counts it
+ * down in front of them rather than letting a basket quietly go stale.
+ */
+export const PAYMENT_WINDOW_MINUTES = 5;
 
 export type WallClock = { d: number; h: number; m: number; s: number };
 

@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHmac } from "node:crypto";
+import { fmtHour, nyNow, orderingStatus } from "../../src/lib/hours";
 
 /**
  * The thing a customer actually does: choose, pay, wait, collect.
@@ -32,6 +33,26 @@ test.describe.configure({ mode: "serial" });
  * assertion and far too short for this.
  */
 test.setTimeout(120_000);
+
+/*
+ * These tests place real orders, and placing one is now refused outside
+ * trading hours — the clock is enforced, not just displayed. Run at four
+ * in the morning the whole file would fail on "the kitchen is closed",
+ * which says nothing about the code under test.
+ *
+ * So it says so plainly instead. A skipped run with a reason is honest; a
+ * red one at 4am is a mystery somebody wastes a morning on.
+ */
+test.beforeAll(() => {
+  const status = orderingStatus(nyNow());
+  if (!status.canOrder) {
+    const opens = status.opensAt === null ? "later" : fmtHour(status.opensAt);
+    test.skip(
+      true,
+      `The kitchen is shut in New Brunswick right now (${status.reason}); it opens at ${opens}. These tests place real orders, which the clock refuses.`,
+    );
+  }
+});
 
 // Desktop and mobile run the same file, so each gets its own customer and
 // its own shop. Otherwise one project's tickets appear on the other's queue.

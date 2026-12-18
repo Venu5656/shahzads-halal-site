@@ -4,6 +4,7 @@ import { OrderSummaryTable } from "@/components/order/OrderSummaryTable";
 import { AppliedRow } from "@/components/order/Rows";
 import { loadCart, type LoadedCart } from "@/lib/cart/cart";
 import { quoteCurrentCart } from "@/lib/orders/place";
+import { orderingWindow } from "@/lib/orders/window";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { chosenOrderMode } from "@/lib/store-choice";
 import { formatCents } from "@/lib/money";
@@ -81,6 +82,7 @@ export async function OrderSummary({ cart }: { cart: LoadedCart }) {
   }
 
   const user = await getCurrentUser();
+  const window = await orderingWindow(cart.store);
   const { quote } = await quoteCurrentCart({
     pointsBalance: user?.pointsBalance ?? 0,
     useReward: false,
@@ -141,7 +143,27 @@ export async function OrderSummary({ cart }: { cart: LoadedCart }) {
           Ready about {PICKUP_LEAD_MINUTES} minutes after the kitchen accepts it.
         </p>
 
-        {mode === "delivery" ? (
+        {!window.open ? (
+          /*
+           * Closed, and said so here rather than at the pay button.
+           *
+           * Somebody who has built a basket at three in the morning should
+           * find out before they have typed their name and card in, not
+           * after. The basket itself is left alone — it is still there in
+           * the morning.
+           */
+          <div
+            className="mt-4 rounded-xl border p-3.5"
+            style={{ borderColor: "var(--accent)", background: "rgb(226 58 47 / 0.07)" }}
+          >
+            <p className="text-[14px] font-semibold" style={{ color: "var(--accent)" }}>
+              {window.reason === "paused" ? "Not taking orders" : "The kitchen is closed"}
+            </p>
+            <p className="mt-1 text-[13px]" style={{ color: "var(--muted)" }}>
+              {window.message} Your basket keeps until then.
+            </p>
+          </div>
+        ) : mode === "delivery" ? (
           // They came back after being handed to the delivery page. There is
           // no checkout here that could finish a delivery order, so say that
           // rather than offering a button that cannot do it.

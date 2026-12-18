@@ -14,6 +14,7 @@ import { SimulatePayButton } from "@/components/checkout/SimulatePayButton";
 import { OrderSummaryTable } from "@/components/order/OrderSummaryTable";
 import { DetailRows } from "@/components/order/Rows";
 import { ProgressRing, atShopClock } from "@/components/order/ProgressRing";
+import { PaymentCountdown } from "@/components/order/PaymentCountdown";
 import { StepRail } from "@/components/order/StepRail";
 
 export const metadata: Metadata = {
@@ -99,6 +100,7 @@ export default async function OrderPage({
       readyAt: true,
       cancelledAt: true,
       cancelledByName: true,
+      expiresAt: true,
       refundedCents: true,
       items: {
         select: {
@@ -210,6 +212,13 @@ export default async function OrderPage({
                 ? "The payment did not go through. Nothing has been charged — try again from your basket."
                 : "Card payments are not connected yet, so this order is sitting unpaid."}
             </p>
+
+            {/* The clock the sweep runs on, shown rather than sprung. */}
+            {order.expiresAt && (
+              <div className="mt-3">
+                <PaymentCountdown expiresAt={order.expiresAt.toISOString()} />
+              </div>
+            )}
             {!stripeConfigured() && process.env.NODE_ENV !== "production" && (
               <SimulatePayButton orderNumber={order.orderNumber} />
             )}

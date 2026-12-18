@@ -5,6 +5,7 @@ import "../kuro.css";
 import { getCurrentUser } from "@/lib/auth/dal";
 import { loadCart } from "@/lib/cart/cart";
 import { quoteCurrentCart } from "@/lib/orders/place";
+import { orderingWindow } from "@/lib/orders/window";
 import { KuroHeader } from "@/components/kuro/KuroHeader";
 import {
   CheckoutForm,
@@ -60,6 +61,7 @@ export default async function CheckoutPage() {
   if (cart.lines.length === 0) redirect("/cart");
 
   const store = storeBySlug(cart.store);
+  const window = await orderingWindow(cart.store);
 
   // Both versions, so ticking the reward box needs no round trip.
   const [on, off] = await Promise.all([
@@ -109,6 +111,33 @@ export default async function CheckoutPage() {
         </Link>
         <h1 className="kuro-serif mt-2.5 mb-5 text-[30px] leading-none">Checkout</h1>
 
+        {!window.open ? (
+          /*
+           * No pay button at all while the kitchen is shut.
+           *
+           * `placeOrder` refuses too — that is the rule, and this is the
+           * courtesy. Offering a disabled button, or one that fails when
+           * pressed, is how somebody ends up unsure whether they have
+           * been charged.
+           */
+          <section
+            className="rounded-3xl border p-6 text-center"
+            style={{ borderColor: "var(--accent)", background: "rgb(226 58 47 / 0.07)" }}
+          >
+            <p className="kuro-serif text-[24px] leading-none">
+              {window.reason === "paused" ? "Not taking orders" : "The kitchen is closed"}
+            </p>
+            <p className="mx-auto mt-3 max-w-[38ch] text-[14.5px]" style={{ color: "var(--muted)" }}>
+              {window.message}
+            </p>
+            <p className="mt-3 text-[13px]" style={{ color: "var(--muted-dim)" }}>
+              Nothing has been charged, and your basket is still here.
+            </p>
+            <Link href="/cart" className="kuro-cta mt-5 !px-6 !py-3 !text-[14px]">
+              Back to the basket
+            </Link>
+          </section>
+        ) : (
         <CheckoutForm
           lines={lines}
           storeName={store.name}
@@ -126,6 +155,7 @@ export default async function CheckoutPage() {
           guestName={user?.name ?? ""}
           payLabel={stripeConfigured() ? "Pay with card" : "Continue · card not live yet"}
         />
+        )}
 
         {!stripeConfigured() && (
           <p

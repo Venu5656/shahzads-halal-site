@@ -3,7 +3,8 @@ import { randomInt } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { loadCart, type LoadedCart } from "@/lib/cart/cart";
 import { quoteOrder, type Quote, type QuoteLine } from "@/lib/ordering/quote";
-import { serviceDayDate } from "@/lib/hours";
+import { PAYMENT_WINDOW_MINUTES, serviceDayDate } from "@/lib/hours";
+import { orderingWindow } from "./window";
 import type { CurrentUser } from "@/lib/auth/dal";
 
 /**
@@ -49,10 +50,13 @@ export async function quoteCurrentCart(input: {
   cart?: LoadedCart;
 }): Promise<{ quote: Quote; lines: QuoteLine[]; ready: boolean; subtotalCents: number }> {
   const cart = input.cart ?? (await loadCart());
-  const settings = await prisma.storeSettings.findUnique({
-    where: { storeSlug: cart.store },
-    select: { taxRatePpm: true, orderingPaused: true },
-  });
+  const [settings, window] = await Promise.all([
+    prisma.storeSettings.findUnique({
+      where: { storeSlug: cart.store },
+      select: { taxRatePpm: true },
+    }),
+    orderingWindow(cart.store),
+  ]);
 
   const lines: QuoteLine[] = cart.lines
     .filter((l) => l.priced !== null)
@@ -71,7 +75,9 @@ export async function quoteCurrentCart(input: {
       useReward: input.useReward,
     }),
     lines,
-    ready: cart.lines.length > 0 && !cart.hasProblems && !settings?.orderingPaused,
+    // Closed counts as not ready, the same as an empty basket does: the
+    // clock shuts the kitchen as surely as a manager pressing stop.
+    ready: cart.lines.length > 0 && !cart.hasProblems && window.open,
     subtotalCents: cart.subtotalCents,
   };
 }
@@ -97,17 +103,20 @@ export async function placeOrder(
     return { ok: false, error: "Something in your basket has changed. Check it before paying." };
   }
 
-  const settings = await prisma.storeSettings.findUnique({
-    where: { storeSlug: cart.store },
-    select: { taxRatePpm: true, orderingPaused: true, pausedMessage: true },
-  });
-  if (settings?.orderingPaused) {
-    return {
-      ok: false,
-      error: settings.pausedMessage ?? "The kitchen has stopped taking orders for now.",
-    };
-  }
+  /*
+   * The last word on whether this may exist.
+   *
+   * The checkout asks the same question before it draws a pay button, but
+   * that was a courtesy: a basket can sit open across the 2:45 cutoff, and
+   * a form posted after it has to be refused here or the shop finds a
+   * ticket in the morning that nobody saw. Both the clock and the manual
+   * pause are checked — see orderingWindow.
+   */
+  const window = await orderingWindow(cart.store);
+  if (!window.open) return { ok: false, error: window.message };
 
+  // The tax rate comes with the quote below; there is nothing else to read
+  // from settings here now that the window answers for itself.
   const { quote } = await quoteCurrentCart({
     pointsBalance: user.pointsBalance,
     useReward: options.useReward,
@@ -133,8 +142,9 @@ export async function placeOrder(
         customerNameSnapshot: user.name,
         customerPhoneSnapshot: user.phone,
         customerNote: options.note,
-        // An unpaid order is swept after half an hour.
-        expiresAt: new Date(Date.now() + 30 * 60_000),
+        // Five minutes to pay, counted down on the checkout and swept by
+        // /api/cron/sweep-orders. See PAYMENT_WINDOW_MINUTES.
+        expiresAt: new Date(Date.now() + PAYMENT_WINDOW_MINUTES * 60_000),
         items: {
           create: cart.lines
             .filter((l) => l.priced !== null)

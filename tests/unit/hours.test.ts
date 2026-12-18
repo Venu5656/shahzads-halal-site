@@ -103,17 +103,17 @@ describe("orderingStatus", () => {
     const status = orderingStatus(at(3, 21, 0));
     expect(status.canOrder).toBe(true);
     if (status.canOrder) {
-      // Last order 2:40 AM, expressed on the service-day scale.
-      expect(status.lastOrderAt).toBeCloseTo(26 + 40 / 60);
-      expect(status.minutesLeft).toBe(340);
+      // Last order 2:45 AM, expressed on the service-day scale.
+      expect(status.lastOrderAt).toBeCloseTo(26 + 45 / 60);
+      expect(status.minutesLeft).toBe(345);
     }
   });
 
-  it("stops taking orders at 2:40 AM even though the door is open until three", () => {
-    // 2:39 AM on Thursday is still Wednesday's service day.
-    expect(orderingStatus(at(4, 2, 39)).canOrder).toBe(true);
+  it("stops taking orders at 2:45 AM even though the door is open until three", () => {
+    // 2:44 AM on Thursday is still Wednesday's service day.
+    expect(orderingStatus(at(4, 2, 44)).canOrder).toBe(true);
 
-    const late = orderingStatus(at(4, 2, 41));
+    const late = orderingStatus(at(4, 2, 46));
     expect(late.canOrder).toBe(false);
     if (!late.canOrder) {
       expect(late.reason).toBe("cutoff");
@@ -142,12 +142,12 @@ describe("orderingStatus", () => {
     expect(orderingStatus(at(4, 1, 47)).canOrder).toBe(true);
   });
 
-  it("leaves the kitchen exactly twenty minutes of slack", () => {
-    expect(LAST_ORDER_BEFORE_CLOSE_MINUTES).toBe(20);
+  it("leaves the kitchen exactly fifteen minutes of slack", () => {
+    expect(LAST_ORDER_BEFORE_CLOSE_MINUTES).toBe(15);
     const status = orderingStatus(at(2, 20, 0));
     if (status.canOrder) {
-      // Close is 3 AM; the last order is twenty minutes before it.
-      expect(status.lastOrderAt).toBeCloseTo(27 - 20 / 60);
+      // Close is 3 AM; the last order is fifteen minutes before it.
+      expect(status.lastOrderAt).toBeCloseTo(27 - 15 / 60);
     }
   });
 });
