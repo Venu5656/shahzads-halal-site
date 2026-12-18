@@ -34,7 +34,7 @@ export async function applyRefund(input: {
   orderId: string;
   /** Null means "whatever is left unrefunded". */
   amountCents: number | null;
-  /** Typed by hand. The only attribution a shared shop login has. */
+  /** Typed by hand. The only attribution a shared shop screen has. */
   byName: string;
   /** Why, for the audit trail. */
   reason: string;

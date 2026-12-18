@@ -31,10 +31,11 @@ export async function loadPeople(): Promise<{ actor: CurrentUser; logins: LoginR
 
   const logins = await prisma.user.findMany({
     /*
-     * An owner sees managers and shop logins; a manager sees shop logins.
-     * The same set the screen is allowed to act on, so nothing is listed
-     * with buttons that would refuse — and customers, all several thousand
-     * of them, are never in here.
+     * An owner sees managers. A manager sees nothing here — they set
+     * kitchen PINs on this page, not accounts. The same set the screen is
+     * allowed to act on, so nothing is listed with buttons that would
+     * refuse, and customers, all several thousand of them, are never in
+     * here.
      */
     where: { role: { in: creatableRoles(actor.role) } },
     select: {
@@ -48,9 +49,10 @@ export async function loadPeople(): Promise<{ actor: CurrentUser; logins: LoginR
       lastLoginAt: true,
       createdAt: true,
     },
-    // Managers first, then shop logins, each in the order they were made.
-    // Descending, because the Role enum runs CUSTOMER → STAFF → MANAGER →
-    // OWNER and Postgres sorts it in that declared order.
+    // In the order they were made. Sorted by role as well, for the day a
+    // second kind of back-office account exists; descending because the
+    // Role enum runs CUSTOMER → STAFF → MANAGER → OWNER and Postgres sorts
+    // it in that declared order.
     orderBy: [{ role: "desc" }, { createdAt: "asc" }],
   });
 

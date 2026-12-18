@@ -11,10 +11,10 @@ import type { Role } from "@prisma/client";
  *
  * Two rules carry the whole thing:
  *
- *   1. **Nobody creates a login that outranks their own, or equals it.** An
- *      owner makes managers and shop logins; a manager makes shop logins. No
- *      role can make another of itself — which is what stops a stolen session
- *      from minting a peer that the real holder cannot then remove.
+ *   1. **Nobody creates a login that outranks their own, or equals it.** The
+ *      owner makes managers, and that is the whole of it. No role can make
+ *      another of itself — which is what stops a stolen session from minting
+ *      a peer that the real holder cannot then remove.
  *   2. **Nobody acts on themselves here.** Not to switch off, not to reset.
  *      Both are how you end up with a restaurant whose only owner account is
  *      locked out at nine on a Friday. Changing your own password is the
@@ -22,7 +22,8 @@ import type { Role } from "@prisma/client";
  *
  * Customers are not in this screen at all. They are not staff, there are
  * thousands of them, and "manage accounts" quietly becoming "browse every
- * customer" is how a back office turns into a data breach.
+ * customer" is how a back office turns into a data breach. Neither is the
+ * shop floor, which is no longer an account of any kind.
  */
 
 /** The roles a login screen deals in — CUSTOMER is deliberately absent. */
@@ -35,24 +36,34 @@ export function isStaffRole(role: Role): boolean {
 /**
  * The roles this actor may bring into existence.
  *
- * Note what is NOT here: an owner cannot create another owner. A second owner
- * is a real event in the business — the other two shops belong to a different
- * person — and it should happen deliberately at the console with the seed,
- * not from a button that a borrowed laptop can press.
+ * Only the owner, and only managers. Two things are deliberately absent:
+ *
+ *   * **An owner cannot create another owner.** A second owner is a real
+ *     event in the business — the other two shops belong to a different
+ *     person — and it should happen deliberately at the console with the
+ *     seed, not from a button that a borrowed laptop can press.
+ *   * **Nobody creates a shop login**, because there is no such account any
+ *     more. The shop floor taps a six-digit PIN in; see canSetKitchenPin.
  */
 export function creatableRoles(actorRole: Role): Role[] {
-  switch (actorRole) {
-    case "OWNER":
-      return ["MANAGER", "STAFF"];
-    case "MANAGER":
-      return ["STAFF"];
-    default:
-      return [];
-  }
+  return actorRole === "OWNER" ? ["MANAGER"] : [];
 }
 
-export function canOpenPeople(actorRole: Role): boolean {
+/** Who may make and unmake manager accounts: the owner, and nobody else. */
+export function canManagePeople(actorRole: Role): boolean {
   return creatableRoles(actorRole).length > 0;
+}
+
+/**
+ * Who may set a shop's kitchen PIN: a manager as well as the owner.
+ *
+ * Wider than canManagePeople on purpose. The PIN is an everyday operational
+ * thing — somebody left, the PIN was seen, the shop needs a new one before
+ * tonight — and routing that through the owner would mean a shop waiting on
+ * a phone call to open.
+ */
+export function canSetKitchenPin(actorRole: Role): boolean {
+  return actorRole === "MANAGER" || actorRole === "OWNER";
 }
 
 export type PeopleAction = "create" | "reset-password" | "disable" | "enable";
@@ -82,8 +93,8 @@ export function decidePeopleAction(
   target: { id: string; role: Role },
   action: PeopleAction,
 ): PeopleDecision {
-  if (!canOpenPeople(actor.role)) {
-    return { allowed: false, reason: "Only a manager or the owner can change logins." };
+  if (!canManagePeople(actor.role)) {
+    return { allowed: false, reason: "Only the owner can change a manager's login." };
   }
 
   if (!isStaffRole(target.role)) {
@@ -115,19 +126,4 @@ export function decidePeopleAction(
   }
 
   return { allowed: true };
-}
-
-/**
- * A shop login needs a shop; nothing else may carry one.
- *
- * `User.storeSlug` IS the kitchen's permission boundary, so a MANAGER row
- * that happens to carry one, or a STAFF row that does not, are both real
- * faults rather than untidiness: the first reads as pinned to a shop it was
- * never meant to be pinned to, and the second can see nothing at all.
- */
-export function storeSlugProblem(role: Role, storeSlug: string | null): string | null {
-  if (role === "STAFF") {
-    return storeSlug ? null : "Which shop is this login for?";
-  }
-  return storeSlug ? "Only a shop login belongs to one shop." : null;
 }

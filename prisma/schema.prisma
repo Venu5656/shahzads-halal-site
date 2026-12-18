@@ -729,12 +729,55 @@ model StoreSettings {
   /// "Kitchen is slammed" — blocks new orders for THIS shop only.
   orderingPaused Boolean  @default(false)
   pausedMessage  String?
+  /// scrypt hash of this shop's six-digit kitchen PIN, or null while none is
+  /// set — in which case the shop floor cannot get in at all, which is the
+  /// safe direction for a shop that nobody has set up yet.
+  ///
+  /// The PIN IS the shop login. There is no account, no address and no
+  /// password for the tablet on the counter: whoever is on shift taps six
+  /// digits in the morning and taps log off at close. Changing the PIN is
+  /// also how a login is revoked, which is why there is no separate switch.
+  kitchenPinHash      String?
+  kitchenPinSetAt     DateTime?
+  /// Who last changed it, for the conversation that follows "who changed the
+  /// PIN?" — a name, not an id, so it survives the account being removed.
+  kitchenPinSetByName String?
   /// Per-day overrides of this shop's hours, as { "2026-09-20": [10, 24] }.
   hoursOverrides Json     @default("{}")
   /// Sales tax rate in parts per million (6.625% = 66_250). Per shop because
   /// nothing says three New Jersey towns stay on one rate forever.
   taxRatePpm     Int      @default(66250)
   updatedAt      DateTime @updatedAt
+}
+
+/**
+ * A tablet that has tapped the PIN in this morning.
+ *
+ * Not a User session, because there is no user: the shop floor is a place,
+ * not a person. One row per tablet per shift, holding only which shop it is
+ * and which trading day it belongs to.
+ *
+ * `serviceDay` rather than a clock expiry is what makes "every morning they
+ * tap it back in" exact. The trading day runs to 3 AM, so a tablet signed in
+ * at 11 PM is still on the same day at 1 AM and does NOT get thrown out
+ * mid-service — which a 24-hour timer would do. `expiresAt` is only a sweeper
+ * for rows nobody logged out of.
+ */
+model KitchenSession {
+  /// SHA-256 of the cookie token. The token itself is never stored, so a
+  /// copy of this table does not let anybody in.
+  id         String   @id
+  storeSlug  String
+  /// The trading day this was opened on, as serviceDayOf() returns it.
+  serviceDay String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  userAgent  String?
+  /// Hashed IP — we never store raw addresses.
+  ipHash     String?
+
+  @@index([storeSlug])
+  @@index([expiresAt])
 }
 
 enum LoyaltyEventKind {

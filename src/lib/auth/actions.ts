@@ -148,9 +148,10 @@ export async function login(_prev: FormState, form: FormData): Promise<FormState
   // evaporated at the login screen would work against the one thing an account
   // is for here — turning a walk-in into a known customer.
   await claimCartForUser(user.id);
-  // The fallback depends on who just signed in: a shop login belongs on the
-  // kitchen screen, not in the manager area it cannot open. An explicit `next`
-  // still wins, so a staff member sent to a deep link still lands on it.
+  // The fallback depends on who just signed in — see homeFor. An explicit
+  // `next` still wins, so somebody sent a deep link still lands on it.
+  // Nobody arrives here for the kitchen: that screen takes a PIN, not a
+  // password, and has no account behind it.
   redirect(safeNextPath(field(form, "next"), homeFor(user.role)));
 }
 

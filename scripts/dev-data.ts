@@ -26,30 +26,41 @@ if (!/@(localhost|127\.0\.0\.1)[:/]/.test(url)) {
 
 const prisma = new PrismaClient();
 
-const STAFF_PASSWORD = "kitchen-dev-password";
+/** The kitchen PIN every shop gets locally. Six digits, same as production. */
+const KITCHEN_PIN = "481902";
 const CUSTOMER_PASSWORD = "customer-dev-password";
 
 async function main() {
-  const staffHash = await hashPassword(STAFF_PASSWORD);
   const customerHash = await hashPassword(CUSTOMER_PASSWORD);
 
-  // --- one shared login per shop -------------------------------------------
-  for (const [i, shop] of STORES.entries()) {
-    const email = `kitchen+${shop.slug}@example.test`;
-    await prisma.user.upsert({
-      where: { email },
-      update: { role: "STAFF", storeSlug: shop.slug, passwordHash: staffHash },
+  /*
+   * --- one kitchen PIN per shop --------------------------------------------
+   *
+   * The shop floor is not an account. It used to be one shared user per shop
+   * with an address, a phone number and a password, for a tablet that has
+   * none of those things; it is six digits now, tapped in before opening.
+   *
+   * The old fixture rows are cleared out so a developer's database does not
+   * keep three STAFF logins that no longer open anything.
+   */
+  const pinHash = await hashPassword(KITCHEN_PIN);
+  for (const shop of STORES) {
+    await prisma.storeSettings.upsert({
+      where: { storeSlug: shop.slug },
+      update: { kitchenPinHash: pinHash, kitchenPinSetAt: new Date(), kitchenPinSetByName: "dev-data" },
       create: {
-        email,
-        name: `${shop.name} kitchen`,
-        phone: `+1732555${String(1000 + i)}`,
-        passwordHash: staffHash,
-        role: "STAFF",
         storeSlug: shop.slug,
-        emailVerifiedAt: new Date(),
+        takesOrdersHere: shop.slug === "new-brunswick",
+        kitchenPinHash: pinHash,
+        kitchenPinSetAt: new Date(),
+        kitchenPinSetByName: "dev-data",
       },
     });
   }
+
+  await prisma.user.deleteMany({
+    where: { role: "STAFF", email: { endsWith: "@example.test" } },
+  });
 
   // --- a customer with points to spend --------------------------------------
   const customer = await prisma.user.upsert({
@@ -167,10 +178,8 @@ async function main() {
     where: { refundRequestedAt: { not: null }, refundResolvedAt: null },
   });
 
-  console.log("\n  Shop logins — password: " + STAFF_PASSWORD);
-  for (const shop of STORES) {
-    console.log(`    kitchen+${shop.slug}@example.test   (${shop.name})`);
-  }
+  console.log("\n  Kitchen PIN for every shop: " + KITCHEN_PIN);
+  console.log("    Tap it in at /kitchen — there is no shop account to log in as.");
   console.log("\n  Customer login — password: " + CUSTOMER_PASSWORD);
   console.log("    regular@example.test   (200 points)");
   console.log(`\n  orders created this run: ${made}`);
@@ -185,7 +194,6 @@ async function main() {
    * second and turns that into an error nobody has to debug.
    */
   const checks: [string, string][] = [
-    ...STORES.map((s) => [`kitchen+${s.slug}@example.test`, STAFF_PASSWORD] as [string, string]),
     ["regular@example.test", CUSTOMER_PASSWORD],
   ];
 
@@ -203,8 +211,22 @@ async function main() {
     }
   }
 
-  if (bad > 0) throw new Error(`${bad} of ${checks.length} logins would not work.`);
-  console.log(`  all ${checks.length} logins verified\n`);
+  // The PIN carries exactly the risk this block was written for: a hash
+  // that looks fine in the database and fails at the keypad.
+  for (const shop of STORES) {
+    const row = await prisma.storeSettings.findUnique({
+      where: { storeSlug: shop.slug },
+      select: { kitchenPinHash: true },
+    });
+    const works = row?.kitchenPinHash ? await verifyPassword(KITCHEN_PIN, row.kitchenPinHash) : false;
+    if (!works) {
+      console.error(`  BROKEN KITCHEN PIN: ${shop.name}`);
+      bad += 1;
+    }
+  }
+
+  if (bad > 0) throw new Error(`${bad} login(s) or PIN(s) would not work.`);
+  console.log(`  ${checks.length} login(s) and ${STORES.length} kitchen PINs verified\n`);
 }
 
 main()

@@ -62,8 +62,11 @@ export default async function LoginPage({
           *
           * Almost every account here is made at the checkout and never has a
           * password set, so leading with one asks most customers for
-          * something they do not have. The shop's own logins do have one,
+          * something they do not have. Managers and the owner do have one,
           * and they get to it in a tap.
+          *
+          * The shop floor is not here at all: it taps its shop's PIN into
+          * /kitchen and has no account to sign in to.
           */}
         {withPassword ? <LoginForm next={next} /> : <CodeLoginForm next={next} />}
 
@@ -80,7 +83,7 @@ export default async function LoginPage({
             </>
           ) : (
             <>
-              Shop login?{" "}
+              Manager?{" "}
               <Link
                 href={
                   next

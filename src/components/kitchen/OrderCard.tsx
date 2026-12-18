@@ -292,7 +292,7 @@ function RefundForm({ orderId }: { orderId: string }) {
  * manager is awake — so this one moves real money.
  *
  * It is worded to be hard to press by accident, and it demands a name
- * before it will do anything, because one shop login is shared by whoever
+ * before it will do anything, because one unlocked screen is shared by whoever
  * is on shift and that name is the only attribution the record will ever
  * have. The manager sees every one of these on the refunds screen after.
  */

@@ -5,20 +5,25 @@ import { DEFAULT_STORE, STORES } from "@/lib/stores";
 /**
  * The permission boundary for the kitchen screen.
  *
- * There is ONE shared login per shop, which is the right call for a restaurant
- * at 2am and also exactly the sort of credential somebody tries to widen. These
- * tests exist so that "staff see their own shop and nothing else" is a checked
- * property rather than an intention.
+ * Two doors: a tablet that has tapped its shop's six-digit PIN in, and a
+ * manager signed in properly. The thing these tests exist to hold down is
+ * that a tablet sees ITS shop and nothing else — a shared screen on a
+ * counter is exactly the credential somebody tries to widen, and the only
+ * defence that holds is never trusting the request to say which shop it is
+ * for.
  */
 
-describe("a STAFF login is pinned to its own shop", () => {
+describe("a tablet is pinned to the shop whose PIN it tapped in", () => {
   it("is allowed into its own shop with no slug asked for", () => {
-    const d = decideKitchenAccess("STAFF", "paterson", null);
-    expect(d).toEqual({ allowed: true, slug: "paterson", pinned: true });
+    expect(decideKitchenAccess("paterson", null, null)).toEqual({
+      allowed: true,
+      slug: "paterson",
+      pinned: true,
+    });
   });
 
   it("is allowed when it asks for its own shop explicitly", () => {
-    expect(decideKitchenAccess("STAFF", "paterson", "paterson")).toEqual({
+    expect(decideKitchenAccess("paterson", null, "paterson")).toEqual({
       allowed: true,
       slug: "paterson",
       pinned: true,
@@ -26,97 +31,105 @@ describe("a STAFF login is pinned to its own shop", () => {
   });
 
   it("is REFUSED another shop, and is not quietly redirected to its own", () => {
-    const d = decideKitchenAccess("STAFF", "paterson", "sayreville");
+    const d = decideKitchenAccess("paterson", null, "sayreville");
     expect(d.allowed).toBe(false);
-    // The important half: no slug comes back at all, so a caller cannot
-    // accidentally carry on and render somebody else's queue.
-    expect(d).not.toHaveProperty("slug");
+    if (!d.allowed) expect(d.reason).toBe("wrong-shop");
   });
 
-  it("is refused every other shop in the list", () => {
-    for (const mine of STORES) {
-      for (const theirs of STORES) {
-        const d = decideKitchenAccess("STAFF", mine.slug, theirs.slug);
-        expect(d.allowed).toBe(mine.slug === theirs.slug);
-      }
+  it("is refused every other shop in turn", () => {
+    for (const other of STORES.filter((s) => s.slug !== "paterson")) {
+      expect(decideKitchenAccess("paterson", null, other.slug).allowed).toBe(false);
     }
   });
 
-  it("sees nothing when its row has no shop", () => {
-    for (const empty of [null, undefined, ""]) {
-      expect(decideKitchenAccess("STAFF", empty, null)).toEqual({
-        allowed: false,
-        reason: "no-shop",
-      });
-    }
-  });
-
-  it("sees nothing when its shop is no longer a real shop", () => {
-    // A shop closed and removed from stores.ts must not fall back to a default.
-    expect(decideKitchenAccess("STAFF", "shop-that-closed", null)).toEqual({
-      allowed: false,
-      reason: "no-shop",
+  /*
+   * The PIN session wins over a signed-in user on the same device. A manager
+   * who logs in on the counter tablet to check something must not silently
+   * take it off its own shop and leave it pointed somewhere else.
+   */
+  it("keeps its shop even when a manager is also signed in on the device", () => {
+    expect(decideKitchenAccess("paterson", "MANAGER", null)).toEqual({
+      allowed: true,
+      slug: "paterson",
+      pinned: true,
     });
   });
 
-  it("cannot widen access with a junk or injected slug", () => {
-    for (const junk of ["", "../admin", "ALL", "*", "new-brunswick,paterson"]) {
-      const d = decideKitchenAccess("STAFF", "paterson", junk);
-      // An empty string is falsy, so it reads as "no slug asked for" and the
-      // login stays on its own shop. Anything else is a mismatch and refused.
-      if (junk === "") expect(d).toEqual({ allowed: true, slug: "paterson", pinned: true });
-      else expect(d.allowed).toBe(false);
-    }
+  it("is refused a shop that has been taken out of stores.ts", () => {
+    const d = decideKitchenAccess("shop-that-closed", null, null);
+    expect(d.allowed).toBe(false);
   });
 });
 
-describe("managers and the owner may move between shops", () => {
-  it.each(["MANAGER", "OWNER"] as const)("%s can open any shop", (role) => {
-    for (const store of STORES) {
-      expect(decideKitchenAccess(role, null, store.slug)).toEqual({
-        allowed: true,
-        slug: store.slug,
-        pinned: false,
-      });
+describe("a manager or the owner may look at any shop", () => {
+  it("lets a manager pick a shop", () => {
+    expect(decideKitchenAccess(null, "MANAGER", "sayreville")).toEqual({
+      allowed: true,
+      slug: "sayreville",
+      pinned: false,
+    });
+  });
+
+  it("lets the owner pick a shop", () => {
+    expect(decideKitchenAccess(null, "OWNER", "paterson")).toEqual({
+      allowed: true,
+      slug: "paterson",
+      pinned: false,
+    });
+  });
+
+  it("falls back to the default shop rather than failing on a bad slug", () => {
+    expect(decideKitchenAccess(null, "OWNER", "not-a-shop")).toEqual({
+      allowed: true,
+      slug: DEFAULT_STORE,
+      pinned: false,
+    });
+  });
+
+  it("is never pinned, because choosing a shop is navigation for them", () => {
+    for (const role of ["MANAGER", "OWNER"] as const) {
+      const d = decideKitchenAccess(null, role, null);
+      expect(d.allowed).toBe(true);
+      if (d.allowed) expect(d.pinned).toBe(false);
     }
-  });
-
-  it.each(["MANAGER", "OWNER"] as const)("%s falls back rather than failing", (role) => {
-    // For these roles picking a shop is navigation, not authorisation, so a bad
-    // slug lands somewhere sensible instead of 404ing.
-    expect(decideKitchenAccess(role, null, "nonsense")).toEqual({
-      allowed: true,
-      slug: DEFAULT_STORE,
-      pinned: false,
-    });
-    expect(decideKitchenAccess(role, null, null)).toEqual({
-      allowed: true,
-      slug: DEFAULT_STORE,
-      pinned: false,
-    });
-  });
-
-  it("is never pinned, so the shop switcher is shown", () => {
-    expect(decideKitchenAccess("MANAGER", "paterson", "sayreville").allowed).toBe(true);
   });
 });
 
 describe("everybody else", () => {
-  it("keeps customers out", () => {
-    expect(decideKitchenAccess("CUSTOMER", null, "paterson")).toEqual({
-      allowed: false,
-      reason: "not-kitchen",
-    });
+  /*
+   * "no-pin" is the front door, not a refusal: a tablet that has not been
+   * tapped in yet gets the keypad. Distinguishing it from "not-kitchen"
+   * is the whole reason the reason field exists.
+   */
+  it("gives a device with no PIN and nobody signed in the keypad", () => {
+    const d = decideKitchenAccess(null, null, null);
+    expect(d.allowed).toBe(false);
+    if (!d.allowed) expect(d.reason).toBe("no-pin");
   });
 
-  it("keeps a customer out even if a storeSlug somehow got onto their row", () => {
-    expect(decideKitchenAccess("CUSTOMER", "paterson", "paterson").allowed).toBe(false);
+  it("REFUSES a signed-in customer outright", () => {
+    const d = decideKitchenAccess(null, "CUSTOMER", null);
+    expect(d.allowed).toBe(false);
+    if (!d.allowed) expect(d.reason).toBe("not-kitchen");
   });
 
-  it("refuses a role nobody has written a rule for yet", () => {
-    // Guards the default branch: a role added to the enum later must arrive
-    // with no access until somebody decides what it may do.
-    const future = "DRIVER" as unknown as Parameters<typeof decideKitchenAccess>[0];
-    expect(decideKitchenAccess(future, "paterson", "paterson").allowed).toBe(false);
+  /*
+   * STAFF was the old shared shop account. The PIN replaced it, and a row
+   * left over from then must not still be a way in — least of all a way in
+   * that no longer has a shop attached to scope it.
+   */
+  it("REFUSES a leftover STAFF account, which is no longer a way in", () => {
+    const d = decideKitchenAccess(null, "STAFF", null);
+    expect(d.allowed).toBe(false);
+    if (!d.allowed) expect(d.reason).toBe("not-kitchen");
+  });
+
+  it("REFUSES a leftover STAFF account even when it asks for a real shop", () => {
+    expect(decideKitchenAccess(null, "STAFF", "paterson").allowed).toBe(false);
+  });
+
+  it("does not let an empty-string PIN session stand in for one", () => {
+    const d = decideKitchenAccess("", null, null);
+    expect(d.allowed).toBe(false);
   });
 });

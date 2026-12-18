@@ -2,11 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import "../../kuro.css";
 import { loadPeople } from "@/lib/admin/people-data";
-import { canOpenPeople, creatableRoles } from "@/lib/auth/people-policy";
+import { canManagePeople, canSetKitchenPin } from "@/lib/auth/people-policy";
+import { kitchenPinStatus } from "@/lib/auth/kitchen-pin";
 import { NewLoginForm } from "@/components/admin/NewLoginForm";
 import { LoginRow, type LoginSummary } from "@/components/admin/LoginRow";
-import { STORES, storeBySlug } from "@/lib/stores";
-import { notFound } from "next/navigation";
+import { KitchenPinCard, type PinStatus } from "@/components/admin/KitchenPinCard";
+import { STORES } from "@/lib/stores";
 
 export const metadata: Metadata = {
   title: "Logins · Shahzad's Halal Food",
@@ -18,41 +19,54 @@ export const dynamic = "force-dynamic";
 /**
  * Who can get in.
  *
- * This screen is the answer to a gap that would have stopped the first night
- * dead: there was no way to make a manager or a shop login at all. The seed
- * makes one owner from environment variables and the dev script makes fake
- * ones, so the only route to a working kitchen tablet in production was
- * somebody holding the live database URL at a console — the exact operation
- * this project has worked hardest to avoid asking anyone to do.
+ * Two halves, because the two things are not alike.
  *
- * An owner sees managers and shop logins and may make either. A manager sees
- * shop logins and may make those — not another manager, and nothing that
- * touches an owner. Customers are not here at all; they are not logins, there
- * are thousands of them, and a back office that quietly becomes a customer
- * browser is how one turns into a data breach.
+ * **The kitchen PIN** is what the shop floor uses: six digits per shop,
+ * tapped in before opening, logged off at close, the same PIN tomorrow as
+ * today until somebody changes it. Changing it is also the only revocation
+ * it needs — there is no account to switch off, no address to reset, and no
+ * password to leak, because a tablet on a counter has none of those things.
+ * A manager sets it, because a shop waiting on the owner to answer the
+ * phone is a shop that cannot open.
+ *
+ * **A manager** is a person with their own account. The owner makes those,
+ * and the owner is the only one who can — a manager making managers is how
+ * a borrowed laptop becomes permanent. There is no password button here:
+ * forgetting one is handled by the ordinary email reset, which proves the
+ * inbox first.
  */
 export default async function PeoplePage() {
   const { actor, logins } = await loadPeople();
 
-  // requireRole already shut out customers and staff. This is the narrower
-  // question — a role that may open the back office but has nothing to do
-  // here — and a 404 keeps it consistent with the rest of the area.
-  if (!canOpenPeople(actor.role)) notFound();
+  const mayManage = canManagePeople(actor.role);
+  const mayPin = canSetKitchenPin(actor.role);
+
+  const pins = await kitchenPinStatus();
+  const shops: PinStatus[] = STORES.map((s) => {
+    const row = pins.find((p) => p.storeSlug === s.slug);
+    return {
+      slug: s.slug,
+      name: s.name,
+      isSet: row?.isSet ?? false,
+      setAt: row?.setAt?.toISOString() ?? null,
+      setByName: row?.setByName ?? null,
+      takesOrdersHere: row?.takesOrdersHere ?? false,
+    };
+  });
 
   const rows: LoginSummary[] = logins.map((l) => ({
     id: l.id,
     name: l.name,
     email: l.email,
-    phone: l.phone,
-    role: l.role,
-    shopName: l.storeSlug ? storeBySlug(l.storeSlug).name : null,
+    role: "MANAGER" as const,
     disabledAt: l.disabledAt?.toISOString() ?? null,
     lastLoginAt: l.lastLoginAt?.toISOString() ?? null,
   }));
 
-  const shops = STORES.map((s) => ({ slug: s.slug, name: s.name, phone: s.phone }));
-  const working = rows.filter((r) => r.disabledAt === null);
-  const shopLogins = working.filter((r) => r.role === "STAFF");
+  // The shops that are actually live on this system. A shop still handing
+  // its customers to its own delivery page has no kitchen screen to open,
+  // so a missing PIN there is not a problem worth shouting about.
+  const liveWithoutPin = shops.filter((s) => s.takesOrdersHere && !s.isSet);
 
   return (
     <main className="mx-auto max-w-[860px] px-4 py-8">
@@ -62,52 +76,74 @@ export default async function PeoplePage() {
         </Link>
         <h1 className="mt-2 text-[28px] font-bold leading-tight">Logins</h1>
         <p className="mt-1.5 text-[15px] opacity-70">
-          {working.length === 0
-            ? "Nothing here yet."
-            : `${working.length} working · ${shopLogins.length} shop ${
-                shopLogins.length === 1 ? "login" : "logins"
-              }`}
+          The kitchen PIN for each shop, and who can open the back office.
         </p>
       </header>
 
-      {/* The warning that matters most, and it is not about this screen —
-          it is about the shop having no way in on the night it opens. */}
-      {shopLogins.length === 0 && (
+      {liveWithoutPin.length > 0 && (
         <p
           className="mb-6 rounded-xl border p-4 text-[15px]"
           style={{ borderColor: "var(--accent)", background: "rgb(226 58 47 / 0.1)" }}
         >
-          <b>No shop login exists yet.</b> Until one does, nobody can open the kitchen screen — so
-          an order paid for at the counter would arrive with nothing to show it on. Make New
-          Brunswick&rsquo;s before the first real order.
+          <b>
+            {liveWithoutPin.map((s) => s.name).join(" and ")}{" "}
+            {liveWithoutPin.length === 1 ? "has" : "have"} no kitchen PIN.
+          </b>{" "}
+          That shop is taking orders but nobody there can open the kitchen screen — an order paid
+          for at the counter would arrive with nothing to show it on. Set one before the first real
+          order.
         </p>
       )}
 
-      <section
-        className="mb-8 rounded-xl border p-5"
-        style={{ borderColor: "var(--line)" }}
-      >
-        <h2 className="mb-4 text-[18px] font-bold">Make a login</h2>
-        <NewLoginForm shops={shops} canMakeManagers={creatableRoles(actor.role).includes("MANAGER")} />
-      </section>
+      {mayPin && (
+        <section className="mb-9">
+          <h2 className="mb-1 text-[18px] font-bold">The kitchen PIN</h2>
+          <p className="mb-3 text-[14px] opacity-65">
+            Six digits per shop. Whoever is on shift taps it in before opening and taps log off at
+            close — the same PIN each day until you change it.
+          </p>
+          <ul className="flex flex-col gap-3">
+            {shops.map((s) => (
+              <KitchenPinCard key={s.slug} shop={s} />
+            ))}
+          </ul>
+        </section>
+      )}
 
-      <h2 className="mb-3 text-[18px] font-bold">
-        {actor.role === "OWNER" ? "Managers and shop logins" : "Shop logins"}
-      </h2>
+      {mayManage ? (
+        <>
+          <section className="mb-8 rounded-xl border p-5" style={{ borderColor: "var(--line)" }}>
+            <h2 className="mb-1 text-[18px] font-bold">Add a manager</h2>
+            <p className="mb-4 text-[14px] opacity-65">
+              The whole back office: orders, refunds, takings, prices and the kitchen PINs.
+            </p>
+            <NewLoginForm />
+          </section>
 
-      {rows.length === 0 ? (
+          <h2 className="mb-3 text-[18px] font-bold">Managers</h2>
+
+          {rows.length === 0 ? (
+            <p
+              className="rounded-xl border p-8 text-center text-[16px] opacity-60"
+              style={{ borderColor: "var(--line)" }}
+            >
+              None yet — it is just you.
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {rows.map((r) => (
+                <LoginRow key={r.id} login={r} />
+              ))}
+            </ul>
+          )}
+        </>
+      ) : (
         <p
-          className="rounded-xl border p-8 text-center text-[16px] opacity-60"
+          className="rounded-xl border p-4 text-[14px] opacity-75"
           style={{ borderColor: "var(--line)" }}
         >
-          None made yet.
+          Manager accounts are added by the owner. Ask him if somebody new needs the back office.
         </p>
-      ) : (
-        <ul className="flex flex-col gap-3">
-          {rows.map((r) => (
-            <LoginRow key={r.id} login={r} />
-          ))}
-        </ul>
       )}
 
       <div
@@ -115,14 +151,16 @@ export default async function PeoplePage() {
         style={{ borderColor: "var(--line)" }}
       >
         <p>
-          <b>A shop login is shared.</b> One per shop, used by whoever is on shift, pinned to that
-          shop&rsquo;s orders. That is deliberate — nobody is typing their own password into a
-          tablet at one in the morning — but it does mean the password gets passed around and
-          eventually written on something. When somebody leaves, give it a new one.
+          <b>Changing a PIN is how you revoke it.</b> If somebody who knew it has left, or it has
+          been seen by the wrong person, set a new one — every tablet signed in at that shop is
+          logged off the moment you save, and tonight&rsquo;s shift taps the new one in.
         </p>
         <p className="mt-2">
-          <b>Your own login is not on this list.</b> Change your own password from your account,
-          where proving the inbox proves it is you. That is also what stops the only owner account
+          <b>Your own login is not on this list.</b> Change your own password from{" "}
+          <Link href="/forgot-password" className="underline">
+            the password reset
+          </Link>
+          , where proving the inbox proves it is you. That is also what stops the only owner account
           being switched off by accident.
         </p>
       </div>

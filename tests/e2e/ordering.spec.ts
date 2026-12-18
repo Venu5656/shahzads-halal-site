@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHmac } from "node:crypto";
 import { fmtHour, nyNow, orderingStatus } from "../../src/lib/hours";
+import { hashPassword } from "../../src/lib/auth/password";
 
 /**
  * The thing a customer actually does: choose, pay, wait, collect.
@@ -65,11 +66,12 @@ test.beforeAll(() => {
  * their own order number, not by using different shops.
  */
 const WHO = {
-  desktop: { tag: "d", shop: "new-brunswick", staff: "kitchen+new-brunswick@example.test" },
-  mobile: { tag: "m", shop: "new-brunswick", staff: "kitchen+new-brunswick@example.test" },
+  desktop: { tag: "d", shop: "new-brunswick" },
+  mobile: { tag: "m", shop: "new-brunswick" },
 } as const;
 
-const STAFF_PASSWORD = "kitchen-dev-password";
+/** The kitchen PIN this spec sets on the shop before tapping it in. */
+const KITCHEN_PIN = "481902";
 
 function who() {
   return WHO[test.info().project.name as keyof typeof WHO] ?? WHO.desktop;
@@ -178,12 +180,29 @@ async function payViaWebhook(page: Page, orderId: string, eventId = `evt_${Date.
   return response.status();
 }
 
+/**
+ * Open the shop floor screen the way the shop does: six digits on the
+ * keypad.
+ *
+ * The PIN is set directly first, because this spec is about the order
+ * travelling from the checkout to the kitchen and back out as email — the
+ * manager's half of setting a PIN is covered in people.spec.ts.
+ */
 async function staffSignIn(page: Page) {
-  await page.goto("/login?password=1");
-  await page.getByLabel("Email or mobile number").fill(who().staff);
-  await page.getByLabel("Password", { exact: true }).fill(STAFF_PASSWORD);
-  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  const shop = who().shop;
+  await prisma.storeSettings.update({
+    where: { storeSlug: shop },
+    data: { kitchenPinHash: await hashPassword(KITCHEN_PIN) },
+  });
+  // A previous run may have left the shop locked out at the keypad.
+  await prisma.loginAttempt.deleteMany({ where: { identifier: `kitchen-pin:${shop}` } });
+
+  await page.goto("/kitchen");
+  for (const digit of KITCHEN_PIN) {
+    await page.getByRole("button", { name: digit, exact: true }).click();
+  }
   await page.waitForURL(/\/kitchen/);
+  await expect(page.getByRole("button", { name: "Log off" })).toBeVisible();
 }
 
 test.afterAll(async () => {

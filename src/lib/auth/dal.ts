@@ -5,6 +5,7 @@ import { notFound, redirect } from "next/navigation";
 import type { Role } from "@prisma/client";
 import { storeBySlug, type Store } from "@/lib/stores";
 import { decideKitchenAccess } from "./kitchen-policy";
+import { currentKitchenSession } from "./kitchen-session";
 import { SESSION_COOKIE } from "./cookies";
 import { validateSessionToken } from "./session";
 
@@ -50,45 +51,86 @@ export async function requireRole(roles: Role[], returnTo = "/admin"): Promise<C
  */
 export const BACK_OFFICE_ROLES: Role[] = ["MANAGER", "OWNER"];
 
-/** Who may see an order queue at all. */
-export const KITCHEN_ROLES: Role[] = ["STAFF", "MANAGER", "OWNER"];
-
 export type KitchenAccess = {
-  user: CurrentUser;
+  /** The signed-in manager or owner, or null when this is a tablet on a PIN. */
+  user: CurrentUser | null;
   /** The shop whose orders this request may touch. */
   store: Store;
-  /** True when the login itself fixes the shop and no URL can change it. */
+  /** True when the PIN session fixes the shop and no URL can change it. */
   pinned: boolean;
 };
 
 /**
  * The kitchen screen's gate: who is asking, and which shop they may act on.
  *
- * `User.storeSlug` is the boundary, and it is read from the database on every
- * request. Not from the URL, not from a cookie, not from anything the browser
- * can set — a shared shop login is exactly the credential somebody will try to
- * widen, and the only defence that holds is never trusting the request to say
- * which shop it is for.
+ * Two ways in — a tablet that has tapped this shop's PIN in, or a manager
+ * signed in properly — and both are resolved from the server on every
+ * request. Not from the URL, not from a cookie that says which shop: the
+ * PIN session row holds the shop, and the row is read fresh each time.
  *
  * A mismatch gets `notFound()`, not a redirect to the right shop. A silent
  * correction would hide both an honest bug and a deliberate probe; a 404 is
  * noticed.
+ *
+ * `allowKeypad` is what separates the page from the actions behind it. The
+ * page wants to show a keypad to a tablet that has not signed in yet; an
+ * action being called by one must simply fail, because an unlocked screen
+ * is the only thing that should ever be able to accept an order.
  */
 export async function requireKitchen(
   requestedSlug: string | null | undefined,
-  returnTo = "/kitchen",
 ): Promise<KitchenAccess> {
-  const user = await requireUser(returnTo);
-  const decision = decideKitchenAccess(user.role, user.storeSlug, requestedSlug);
-  if (!decision.allowed) notFound();
-  return { user, store: storeBySlug(decision.slug), pinned: decision.pinned };
+  const resolved = await resolveKitchen(requestedSlug);
+  if (!resolved.allowed) notFound();
+  return resolved.access;
+}
+
+/**
+ * The same decision, with the reason kept, so the page can tell the two
+ * kinds of "no" apart.
+ *
+ * They are not the same thing and must not look the same:
+ *
+ *   * **no-pin** is the ordinary state of this screen every morning. It is
+ *     the front door, and it gets the keypad.
+ *   * **wrong-shop** is a tablet signed in at one shop asking for another's
+ *     orders, and **not-kitchen** is somebody signed in who has no business
+ *     here. Both get a 404 — showing either of them a keypad would quietly
+ *     hide a probe behind a screen that looks merely logged out.
+ */
+export type KitchenResolution =
+  | { allowed: true; access: KitchenAccess }
+  | { allowed: false; reason: "no-pin" | "not-kitchen" | "wrong-shop" };
+
+export async function resolveKitchen(
+  requestedSlug: string | null | undefined,
+): Promise<KitchenResolution> {
+  const [session, user] = await Promise.all([currentKitchenSession(), getCurrentUser()]);
+  const decision = decideKitchenAccess(session?.storeSlug, user?.role, requestedSlug);
+  if (!decision.allowed) return { allowed: false, reason: decision.reason };
+
+  return {
+    allowed: true,
+    access: {
+      // Only a real back-office login carries a user. A tablet has none,
+      // which is why cancelling or flagging a refund asks for a name.
+      user: decision.pinned ? null : (user ?? null),
+      store: storeBySlug(decision.slug),
+      pinned: decision.pinned,
+    },
+  };
 }
 
 /** Where a login belongs after signing in. */
 export function homeFor(role: Role): string {
   switch (role) {
-    case "STAFF":
-      return "/kitchen";
+    /*
+     * STAFF is a leftover, not a destination. The shop floor signs in with
+     * its shop's PIN and has no account at all, so a STAFF row that still
+     * exists somewhere is somebody with nothing to open — sending them to
+     * /kitchen would be sending them to a keypad they do not have the PIN
+     * for. They fall through to /account with everybody else.
+     */
     case "MANAGER":
     case "OWNER":
       return "/admin";

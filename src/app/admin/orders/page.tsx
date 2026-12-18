@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { requireKitchen } from "@/lib/auth/dal";
+import { BACK_OFFICE_ROLES, requireKitchen, requireRole } from "@/lib/auth/dal";
 import { prisma } from "@/lib/db";
 import { PauseSwitch, type ShopPause } from "@/components/admin/PauseSwitch";
 import { STORES } from "@/lib/stores";
@@ -23,9 +23,14 @@ export const dynamic = "force-dynamic";
  * able to look at the tickets and then at the refunds without leaving.
  *
  * `requireKitchen` is reused rather than reimplemented, so the shop a
- * manager is allowed to see is decided in exactly one place. It returns
- * `pinned` for a staff login — which cannot reach this page anyway, since
- * the layout above it admits only the back office roles.
+ * manager is allowed to see is decided in exactly one place.
+ *
+ * It is NOT the gate on this page, though, and the requireRole below is.
+ * requireKitchen now admits a tablet that has tapped a shop PIN in, because
+ * that is the shop floor's whole login — and the shop floor must not reach
+ * the back office. The layout above does check, but a Next layout does not
+ * re-run on every navigation within it, so leaning on it is the hole this
+ * line closes.
  */
 export default async function AdminOrdersPage({
   searchParams,
@@ -33,7 +38,8 @@ export default async function AdminOrdersPage({
   searchParams: Promise<{ shop?: string }>;
 }) {
   const query = await searchParams;
-  const { store, pinned } = await requireKitchen(query.shop, "/admin/orders");
+  await requireRole(BACK_OFFICE_ROLES, "/admin/orders");
+  const { store, pinned } = await requireKitchen(query.shop);
   const tickets = await loadQueue(store.slug);
 
   /*
@@ -64,7 +70,7 @@ export default async function AdminOrdersPage({
         store={store}
         pinned={pinned}
         basePath="/admin/orders"
-        footnote="The shops work from the same queue on their own tablets. Cancelling or flagging a refund asks for a name, because a shop login is shared."
+        footnote="The shops work from the same queue on their own tablets, which they unlock with the shop's PIN. Cancelling or flagging a refund asks for a name, because that screen is shared."
       />
 
       <h2 className="kuro-serif mt-10 mb-1 text-[21px] leading-none">Taking orders</h2>

@@ -117,7 +117,7 @@ async function logIn(page: Page, identifier: string, password = PASSWORD, next?:
    *
    * Almost every account on this site is made at the checkout and never has
    * a password; the password form is the shop's door, and it is one tap
-   * behind "Shop login?". These tests are about that door.
+   * behind "Manager?". These tests are about that door.
    */
   await page.goto(
     next ? `/login?password=1&next=${encodeURIComponent(next)}` : "/login?password=1",

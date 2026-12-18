@@ -2,36 +2,33 @@
 
 import { useActionState, useState } from "react";
 import { FormAlert } from "@/components/ui/form";
-import { resetLoginPassword, setLoginDisabled } from "@/lib/admin/people";
+import { setLoginDisabled } from "@/lib/admin/people";
 
 export type LoginSummary = {
   id: string;
   name: string;
   email: string;
-  phone: string;
-  role: "STAFF" | "MANAGER" | "OWNER";
-  shopName: string | null;
+  role: "MANAGER";
   disabledAt: string | null;
   lastLoginAt: string | null;
 };
 
 /**
- * One login, and the two things that are ever done to one.
+ * One manager, and the one thing ever done to one from here.
  *
- * Both are behind a second tap. Switching off the shop login on a Friday
- * night is the kind of mistake that is noticed by a queue of people, and a
- * password reset signs the counter's tablet out mid-service, so neither is a
- * button you can brush past. Nothing here is a confirm() dialog either —
- * those get dismissed by muscle memory.
+ * There is no "new password" button. A manager who has forgotten theirs
+ * uses the ordinary forgot-password email, which proves the inbox first —
+ * an admin button that sets somebody else's password is a second way into
+ * their account and proves nothing.
+ *
+ * Switching off is behind a second tap. It signs somebody out of the back
+ * office mid-shift, and a confirm() dialog gets dismissed by muscle memory.
  */
 export function LoginRow({ login }: { login: LoginSummary }) {
-  const [resetState, resetAction, resetting] = useActionState(resetLoginPassword, undefined);
-  const [toggleState, toggleAction, toggling] = useActionState(setLoginDisabled, undefined);
-  const [showReset, setShowReset] = useState(false);
+  const [state, action, pending] = useActionState(setLoginDisabled, undefined);
   const [confirmOff, setConfirmOff] = useState(false);
 
   const off = login.disabledAt !== null;
-  const state = resetState ?? toggleState;
 
   return (
     <li
@@ -44,16 +41,15 @@ export function LoginRow({ login }: { login: LoginSummary }) {
             {login.name}
             <span
               className="ml-2 rounded-full px-2 py-0.5 text-[12px] font-semibold"
-              style={{
-                background:
-                  login.role === "MANAGER" ? "rgb(245 181 61 / 0.18)" : "rgb(226 58 47 / 0.14)",
-              }}
+              style={{ background: "rgb(245 181 61 / 0.18)" }}
             >
-              {login.role === "MANAGER" ? "manager" : (login.shopName ?? "no shop")}
+              manager
             </span>
             {off && (
-              <span className="ml-2 rounded-full border px-2 py-0.5 text-[12px] font-semibold"
-                style={{ borderColor: "var(--line-strong)" }}>
+              <span
+                className="ml-2 rounded-full border px-2 py-0.5 text-[12px] font-semibold"
+                style={{ borderColor: "var(--line-strong)" }}
+              >
                 switched off
               </span>
             )}
@@ -70,45 +66,31 @@ export function LoginRow({ login }: { login: LoginSummary }) {
           </p>
         </div>
 
-        <div className="flex flex-none flex-col items-stretch gap-2">
-          {!off && (
-            <button
-              type="button"
-              onClick={() => {
-                setShowReset((v) => !v);
-                setConfirmOff(false);
-              }}
-              className="rounded-lg border px-3 py-1.5 text-[13px] font-semibold"
-              style={{ borderColor: "var(--line-strong)" }}
-            >
-              {showReset ? "Never mind" : "New password"}
-            </button>
-          )}
-
+        <div className="flex-none">
           {off ? (
-            <form action={toggleAction}>
+            <form action={action}>
               <input type="hidden" name="userId" value={login.id} />
               <input type="hidden" name="disable" value="0" />
               <button
                 type="submit"
-                disabled={toggling}
-                className="w-full rounded-lg border px-3 py-1.5 text-[13px] font-semibold disabled:opacity-60"
+                disabled={pending}
+                className="rounded-lg border px-3 py-1.5 text-[13px] font-semibold disabled:opacity-60"
                 style={{ borderColor: "var(--line-strong)" }}
               >
-                {toggling ? "Working…" : "Switch back on"}
+                {pending ? "Working…" : "Switch back on"}
               </button>
             </form>
           ) : confirmOff ? (
-            <form action={toggleAction} className="flex gap-2">
+            <form action={action} className="flex gap-2">
               <input type="hidden" name="userId" value={login.id} />
               <input type="hidden" name="disable" value="1" />
               <button
                 type="submit"
-                disabled={toggling}
+                disabled={pending}
                 className="rounded-lg px-3 py-1.5 text-[13px] font-bold text-white disabled:opacity-60"
                 style={{ background: "var(--accent)" }}
               >
-                {toggling ? "Working…" : "Yes, switch it off"}
+                {pending ? "Working…" : "Yes, switch it off"}
               </button>
               <button
                 type="button"
@@ -122,10 +104,7 @@ export function LoginRow({ login }: { login: LoginSummary }) {
           ) : (
             <button
               type="button"
-              onClick={() => {
-                setConfirmOff(true);
-                setShowReset(false);
-              }}
+              onClick={() => setConfirmOff(true)}
               className="rounded-lg border px-3 py-1.5 text-[13px] font-semibold"
               style={{ borderColor: "var(--line-strong)", color: "var(--accent)" }}
             >
@@ -137,46 +116,9 @@ export function LoginRow({ login }: { login: LoginSummary }) {
 
       {confirmOff && !off && (
         <p className="mt-3 text-[13px] opacity-75">
-          Signs this login out everywhere straight away, including a tablet open on the counter.
-          Its past orders stay exactly as they are, and you can switch it back on.
+          Signs them out of the back office straight away. Everything they did stays on the record,
+          and you can switch them back on.
         </p>
-      )}
-
-      {showReset && !off && (
-        <form action={resetAction} className="mt-3 flex flex-wrap items-end gap-2">
-          <input type="hidden" name="userId" value={login.id} />
-          <div className="min-w-[200px] flex-1">
-            <label
-              htmlFor={`pw-${login.id}`}
-              className="text-[13px] font-bold uppercase tracking-[0.14em] text-muted"
-            >
-              New password
-            </label>
-            <input
-              id={`pw-${login.id}`}
-              name="password"
-              // Readable on purpose — it has to be passed on to the shop.
-              type="text"
-              autoComplete="off"
-              spellCheck={false}
-              required
-              minLength={8}
-              className="mt-1.5 h-12 w-full rounded-xl border border-line bg-ink px-3 text-[16px] text-cream outline-none focus:border-gold"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={resetting}
-            className="h-12 rounded-xl px-4 text-[14px] font-bold text-white disabled:opacity-60"
-            style={{ background: "var(--accent)" }}
-          >
-            {resetting ? "Changing…" : "Change it"}
-          </button>
-          <p className="w-full text-[13px] opacity-70">
-            Every device on this login is signed out, so whoever is on shift will have to type the
-            new one.
-          </p>
-        </form>
       )}
 
       {state ? (

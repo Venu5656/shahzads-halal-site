@@ -11,10 +11,10 @@ import { applyRefund } from "./refund-core";
  * The shops can refund too now — the owner decided that, so a customer at
  * two in the morning is not told to come back tomorrow — but the two doors
  * are separate on purpose. A shop refunds its own order from its own
- * tablet, scoped to its own shop by `User.storeSlug`; a manager refunds
- * anything from the back office. `requireRole` here is what keeps a shared
- * shop login out of this one, rather than it being assumed from which page
- * called.
+ * tablet, scoped to the shop whose PIN unlocked that screen; a manager
+ * refunds anything from the back office. `requireRole` here is what keeps
+ * an unlocked shop screen out of this one, rather than it being assumed
+ * from which page called.
  *
  * Both doors go through `applyRefund`, so the money, the points and the
  * books move identically whichever was used.
