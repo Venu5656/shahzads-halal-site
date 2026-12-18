@@ -25,8 +25,12 @@ export type OrderingWindow =
   | { open: true }
   | {
       open: false;
-      /** `paused` — somebody stopped it. `closed` / `cutoff` — the clock. */
-      reason: "paused" | "closed" | "cutoff";
+      /**
+       * `not-here` — this shop has not been switched on yet and still
+       * hands its orders to its own delivery page. `paused` — somebody
+       * stopped it. `closed` / `cutoff` — the clock.
+       */
+      reason: "not-here" | "paused" | "closed" | "cutoff";
       /** Said to the customer, as it is. */
       message: string;
     };
@@ -34,10 +38,24 @@ export type OrderingWindow =
 export async function orderingWindow(storeSlug: StoreSlug): Promise<OrderingWindow> {
   const settings = await prisma.storeSettings.findUnique({
     where: { storeSlug },
-    select: { orderingPaused: true, pausedMessage: true },
+    select: { takesOrdersHere: true, orderingPaused: true, pausedMessage: true },
   });
 
-  if (settings?.orderingPaused) {
+  /*
+   * First, because it outranks everything else: a shop that has not been
+   * switched on is not closed, slammed or out of hours. It simply does not
+   * take orders here yet, and the customer belongs on its own ordering
+   * page — which is where the whole site sent everybody before this.
+   */
+  if (!settings?.takesOrdersHere) {
+    return {
+      open: false,
+      reason: "not-here",
+      message: "This shop takes its orders on its own ordering page.",
+    };
+  }
+
+  if (settings.orderingPaused) {
     return {
       open: false,
       reason: "paused",
@@ -63,4 +81,21 @@ export async function orderingWindow(storeSlug: StoreSlug): Promise<OrderingWind
     reason: "closed",
     message: `The kitchen is closed. We open at ${fmtHour(status.opensAt ?? 0)}.`,
   };
+}
+
+/**
+ * Has this shop been switched on?
+ *
+ * Separate from `orderingWindow` because the menu asks a different
+ * question from the checkout. A dish page needs to know which button to
+ * draw — a basket, or the hand-off to this shop's own ordering page — and
+ * that answer does not change at closing time: a shop we do not take
+ * orders for is one we never take orders for, whatever the clock says.
+ */
+export async function shopTakesOrders(storeSlug: StoreSlug): Promise<boolean> {
+  const settings = await prisma.storeSettings.findUnique({
+    where: { storeSlug },
+    select: { takesOrdersHere: true },
+  });
+  return settings?.takesOrdersHere ?? false;
 }

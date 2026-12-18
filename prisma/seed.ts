@@ -20,12 +20,19 @@ const prisma = new PrismaClient();
 async function main() {
   // --- store settings ------------------------------------------------------
   // One row per shop. Update is empty on purpose: re-seeding must never undo a
-  // pause or a tax rate the manager set from the dashboard.
+  // pause, a tax rate, or a shop that has been switched on since.
   for (const { slug } of STORES) {
     await prisma.storeSettings.upsert({
       where: { storeSlug: slug },
       update: {},
-      create: { storeSlug: slug },
+      /*
+       * New Brunswick takes its orders here from the start; the other two
+       * keep handing customers to their own ordering page until somebody
+       * decides otherwise. On create only — a fresh environment should come
+       * up matching the live rollout rather than with every shop dark, and
+       * an existing one must never be flipped by a re-seed.
+       */
+      create: { storeSlug: slug, takesOrdersHere: slug === "new-brunswick" },
     });
   }
 

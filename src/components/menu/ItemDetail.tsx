@@ -41,9 +41,19 @@ export function ItemDetail({
   item,
   store,
   mode,
+  takesOrders = true,
 }: {
   item: DetailItem;
   store: Store;
+  /**
+   * False for a shop still handing its orders to its own ordering page.
+   *
+   * New Brunswick went first; the other two are switched on one at a time.
+   * Until then they behave exactly as the whole site did before any of
+   * this — a button that opens the dish on their page — because a basket
+   * they cannot check out with is worse than no basket.
+   */
+  takesOrders?: boolean;
   /**
    * Only "delivery" changes anything: it means somebody came back to the site
    * after being handed over, and the honest thing to show them is the way
@@ -62,7 +72,9 @@ export function ItemDetail({
     );
   }
 
-  if (mode === "delivery" && href) {
+  // Either reason to hand over looks the same to a customer: a button that
+  // opens this dish on the page that can actually take the order.
+  if ((mode === "delivery" || takesOrders === false) && href) {
     return (
       <div>
         <a href={href} target="_blank" rel="noopener" className="kuro-cta">
@@ -70,7 +82,9 @@ export function ItemDetail({
           <span aria-hidden="true" className="text-[17px] leading-none">→</span>
         </a>
         <p className="kuro-label mt-4" style={{ color: "var(--muted-dim)" }}>
-          You picked delivery · prices confirmed at checkout
+          {takesOrders === false
+            ? `Ordered on ${store.name}'s own page · prices confirmed there`
+            : "You picked delivery · prices confirmed at checkout"}
         </p>
       </div>
     );

@@ -6,6 +6,7 @@ import { KuroHeader } from "@/components/kuro/KuroHeader";
 import { getMenu } from "@/lib/menu/queries";
 import { chosenOrderMode, chosenStore, shouldAskForStore } from "@/lib/store-choice";
 import { OrderPanel } from "@/components/cart/OrderPanel";
+import { shopTakesOrders } from "@/lib/orders/window";
 import { StorePrompt } from "@/components/kuro/StorePrompt";
 
 /**
@@ -39,6 +40,7 @@ export default async function MenuPage({
   const mode = await chosenOrderMode();
   const askForStore = await shouldAskForStore();
   const categories = await getMenu(store.slug);
+  const takesOrders = await shopTakesOrders(store.slug);
   // The basket is a panel over this page rather than a page of its own, so
   // adding a second thing does not mean navigating back to the food first.
   const showBasket = (await searchParams).basket === "1";
@@ -46,7 +48,8 @@ export default async function MenuPage({
   return (
     <>
       {askForStore ? <StorePrompt /> : null}
-      {showBasket ? <OrderPanel closeHref="/menu" /> : null}
+      {/* No basket panel for a shop that cannot be checked out with. */}
+      {showBasket && takesOrders ? <OrderPanel closeHref="/menu" /> : null}
       <KuroHeader />
       <main className="wrap pt-10 pb-28 sm:pt-14">
       {/* The heading, and nothing else.
@@ -67,7 +70,7 @@ export default async function MenuPage({
         </h1>
       </div>
 
-      <MenuBrowser categories={categories} store={store} mode={mode} />
+      <MenuBrowser categories={categories} store={store} mode={mode} takesOrders={takesOrders} />
 
       <p className="mt-14 text-center text-[15px] text-muted">
         Something missing?{" "}

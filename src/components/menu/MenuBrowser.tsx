@@ -32,6 +32,7 @@ export function MenuBrowser({
   categories,
   store,
   mode,
+  takesOrders,
 }: {
   categories: BrowserCategory[];
   /** The shop the customer chose, read on the server so the order links are right in the markup. */
@@ -43,6 +44,8 @@ export function MenuBrowser({
    * wrong buttons at somebody who is already tapping.
    */
   mode: "takeout" | "delivery" | null;
+  /** False while this shop still hands its orders to its own page. */
+  takesOrders: boolean;
 }) {
   const router = useRouter();
   /*
@@ -196,7 +199,7 @@ export function MenuBrowser({
 
       <ItemDialog item={openItem} onClose={() => setOpenItem(null)}>
         {openItem ? (
-          <ItemDetail item={openItem} store={store} mode={mode} />
+          <ItemDetail item={openItem} store={store} mode={mode} takesOrders={takesOrders} />
         ) : null}
       </ItemDialog>
     </>

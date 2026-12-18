@@ -11,6 +11,7 @@ import { getMenuItem } from "@/lib/menu/queries";
 import { chosenOrderMode, chosenStore, shouldAskForStore } from "@/lib/store-choice";
 import { StorePrompt } from "@/components/kuro/StorePrompt";
 import { OrderPanel } from "@/components/cart/OrderPanel";
+import { shopTakesOrders } from "@/lib/orders/window";
 
 /**
  * Never cached.
@@ -77,6 +78,7 @@ export default async function MenuItemPage({
   if (!item) notFound();
 
   const showBasket = (await searchParams).basket === "1";
+  const takesOrders = await shopTakesOrders(store.slug);
 
   const soldOut = isSoldOut(item);
   const from = startingPriceCents(item);
@@ -84,7 +86,7 @@ export default async function MenuItemPage({
   return (
     <>
       {askForStore ? <StorePrompt /> : null}
-      {showBasket ? <OrderPanel closeHref={`/menu/${slug}`} /> : null}
+      {showBasket && takesOrders ? <OrderPanel closeHref={`/menu/${slug}`} /> : null}
       <KuroHeader />
       <main className="pb-24">
       <div className="relative aspect-[16/10] w-full overflow-hidden sm:aspect-[21/9]">
@@ -132,7 +134,7 @@ export default async function MenuItemPage({
           </div>
         </header>
 
-        <ItemDetail item={item} store={store} mode={mode} />
+        <ItemDetail item={item} store={store} mode={mode} takesOrders={takesOrders} />
       </div>
       </main>
     </>

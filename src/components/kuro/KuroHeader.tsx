@@ -6,6 +6,7 @@ import { StorePicker } from "./StorePicker";
 import { chosenOrderMode } from "@/lib/store-choice";
 import { cartCount } from "@/lib/cart/cart";
 import { getCurrentUser } from "@/lib/auth/dal";
+import { shopTakesOrders } from "@/lib/orders/window";
 import { BasketLink } from "@/components/cart/BasketLink";
 
 /**
@@ -47,7 +48,8 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
   const chosen = await hasChosenStore();
   const href = orderUrl("header", { store });
   const mode = await chosenOrderMode();
-  const basket = mode === "delivery" ? 0 : await cartCount();
+  const takesOrders = await shopTakesOrders(store.slug);
+  const basket = mode === "delivery" || !takesOrders ? 0 : await cartCount();
   const user = await getCurrentUser();
 
   /*
@@ -60,7 +62,12 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
    * other way round is what left a dismissed panel with no way to order here
    * at all.
    */
-  const orderButton = mode !== "delivery" ? (
+  /*
+   * A shop still on its own ordering page gets the button it always had.
+   * New Brunswick went first; the other two are switched on one at a time,
+   * and until then nothing about them should change.
+   */
+  const orderButton = mode !== "delivery" && takesOrders ? (
     <BasketLink count={basket} />
   ) : href ? (
     <a

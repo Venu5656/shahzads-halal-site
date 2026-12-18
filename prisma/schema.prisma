@@ -700,6 +700,19 @@ model StoreSettings {
   /// The store slug — see src/lib/stores.ts. No default: a default here is how
   /// the single-row version happened.
   storeSlug      String   @id
+  /// Whether this shop takes its orders here, or hands them to its own
+  /// delivery ordering page the way the whole site used to.
+  ///
+  /// The rollout switch. New Brunswick goes first and runs for real while
+  /// the other two carry on exactly as they did; they are turned on one at
+  /// a time once it has been proven on a real Friday night. Defaults to
+  /// false, so a shop added to stores.ts later cannot quietly begin taking
+  /// money before anybody decided it should.
+  ///
+  /// Not a permanent split — both owners want the system. The second shop
+  /// to be switched on belongs to a different business, which is why
+  /// Stripe credentials have to become per shop before that happens.
+  takesOrdersHere Boolean @default(false)
   /// "Kitchen is slammed" — blocks new orders for THIS shop only.
   orderingPaused Boolean  @default(false)
   pausedMessage  String?
