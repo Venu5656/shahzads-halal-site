@@ -7,6 +7,7 @@ import {
   acceptOrder,
   cancelForOutOfStock,
   flagRefundRequest,
+  refundFromShop,
   markPickedUp,
   markReady,
 } from "@/lib/orders/kitchen";
@@ -37,6 +38,7 @@ export type KitchenOrder = {
 export function OrderCard({ order }: { order: KitchenOrder }) {
   const [showCancel, setShowCancel] = useState(false);
   const [showRefund, setShowRefund] = useState(false);
+  const [showPayBack, setShowPayBack] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -120,15 +122,19 @@ export function OrderCard({ order }: { order: KitchenOrder }) {
         )}
 
         {order.status !== "PICKED_UP" && order.status !== "CANCELLED" && (
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <SmallButton onClick={() => setShowCancel((v) => !v)} label="Out of stock" />
             <SmallButton onClick={() => setShowRefund((v) => !v)} label="Wants a refund" />
+            {/* The shop can settle its own mistake rather than telling a
+                customer to come back when the manager is awake. */}
+            <SmallButton onClick={() => setShowPayBack((v) => !v)} label="Refund it now" />
           </div>
         )}
       </div>
 
       {showCancel && <CancelForm orderId={order.id} />}
       {showRefund && <RefundForm orderId={order.id} />}
+      {showPayBack && <PayBackForm orderId={order.id} />}
     </article>
   );
 }
@@ -272,6 +278,60 @@ function RefundForm({ orderId }: { orderId: string }) {
         style={{ borderColor: "var(--line-strong)" }}
       >
         {pending ? "Sending…" : "Send to manager"}
+      </button>
+    </form>
+  );
+}
+
+/**
+ * Put the money back, here and now.
+ *
+ * Separate from "wants a refund", which only raises a flag. The owner
+ * decided a shop may settle its own mistake — a customer handed the wrong
+ * food at two in the morning should not be told to come back when the
+ * manager is awake — so this one moves real money.
+ *
+ * It is worded to be hard to press by accident, and it demands a name
+ * before it will do anything, because one shop login is shared by whoever
+ * is on shift and that name is the only attribution the record will ever
+ * have. The manager sees every one of these on the refunds screen after.
+ */
+function PayBackForm({ orderId }: { orderId: string }) {
+  const [state, action, pending] = useActionState(refundFromShop, undefined);
+  return (
+    <form
+      action={action}
+      className="flex flex-col gap-2 rounded-xl border p-3"
+      style={{ borderColor: "var(--accent)", background: "rgb(226 58 47 / 0.07)" }}
+    >
+      <input type="hidden" name="orderId" value={orderId} />
+      <p className="text-[14px] font-semibold" style={{ color: "var(--accent)" }}>
+        This sends the whole amount back to the customer now.
+      </p>
+      <p className="text-[13px]" style={{ color: "var(--muted)" }}>
+        It cannot be undone from this screen, and the manager will see it.
+      </p>
+      <input
+        name="staffName"
+        required
+        minLength={2}
+        placeholder="Your name"
+        autoComplete="off"
+        className="rounded-lg border px-3 py-2.5 text-[16px]"
+        style={{ borderColor: "var(--line-strong)", background: "transparent" }}
+      />
+      {state && !state.ok && (
+        <p role="alert" className="text-[14px]" style={{ color: "var(--accent)" }}>
+          {state.error}
+        </p>
+      )}
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded-lg py-3 text-[16px] font-bold disabled:opacity-50"
+        style={{ background: "var(--accent-ink)", color: "#fff" }}
+      >
+        {pending ? "Refunding…" : "Refund the whole order"}
       </button>
     </form>
   );
