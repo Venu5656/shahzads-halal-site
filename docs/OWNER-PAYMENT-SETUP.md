@@ -8,6 +8,18 @@ This is everything, in order. Nothing here costs money to set up — Stripe has 
 setup fee and no monthly fee. **Steps 1 and 2 take about fifteen minutes and
 unblock all the work.** The rest can follow later.
 
+### This is for New Brunswick only, to begin with
+
+Only the New Brunswick shop takes its orders on the website at first. Sayreville
+and Paterson carry on exactly as they do today, handing customers to their own
+ordering page, until the New Brunswick run has been proven on a real weekend.
+
+That means **one Stripe account now — New Brunswick's.** The money from the
+website lands in the account belonging to the owner of that shop and nowhere
+else. When the other two shops are switched on they belong to a different
+business, so they will need their own Stripe account at that point. Nothing you
+set up here has to be undone for that to happen.
+
 ---
 
 ## Step 1 — Create the Stripe account (about 10 minutes)
@@ -129,13 +141,30 @@ Worth reading properly, because two of these surprise people.
 
 | | What they can do |
 |---|---|
-| **Staff** (the shop screen) | Cancel an order **only when something is out of stock**, which refunds it in full. They must type their name first. |
-| **Staff** | **Cannot** refund because a customer asked. That gets flagged to the manager instead. |
-| **Manager / you** | Refund any order, in full or in part, from the dashboard. |
+| **Staff** (the shop screen) | Cancel an order when something is out of stock. The money goes back automatically, in full. |
+| **Staff** | **Refund the whole order on the spot**, from the same screen. |
+| **Staff** | Flag a refund for the manager instead, when they would rather not decide. |
+| **Manager / you** | Refund any order, in full or in part, from the back office. |
 
-Every cancel and every refund records a typed name. There is one shared login per
+**This changed during the build.** It began as "staff raise it, only a manager
+pays", which is the safer shape on paper — but it meant a customer handed the
+wrong food at two in the morning was told to come back when the manager was
+awake. You asked for the shop to be able to settle its own mistake, so it can.
+
+What keeps that safe is not a permission, it is the record. A shop login can
+only touch orders belonging to its own shop, and **it cannot move a penny
+without typing a name onto the order first**. There is one shared login per
 shop, so that typed name is the only way to tell who did it — which is why the
-field is compulsory.
+field is compulsory and why it is worth telling the staff that it is kept.
+
+Every one of those refunds appears on your refunds screen afterwards. Nothing a
+shop does is hidden from you; it is simply not held up waiting for you.
+
+**An order that is never paid for cancels itself.** A customer who reaches the
+card page and wanders off has five minutes before the order is released. They
+see the clock counting down, nothing is charged, and the ticket never reaches
+the kitchen. This exists so the shop is not looking at a screen of orders that
+may or may not be real.
 
 **Stripe keeps its fee on a refund.** This is the one that catches people out.
 If you refund a $40 order, the customer gets the whole $40 back, but Stripe does
