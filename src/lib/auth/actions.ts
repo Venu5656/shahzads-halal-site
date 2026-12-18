@@ -4,9 +4,18 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "./dal";
 import { issueEmailToken, spendEmailToken } from "./email-tokens";
+import {
+  burnLoginCodes,
+  checkLoginCode,
+  codeAttemptKey,
+  issueLoginCode,
+  MAX_CODE_ATTEMPTS,
+} from "./login-codes";
 import { cooldownMessage, maskEmail } from "./email-policy";
 import { decideLogin, lockoutMessage } from "./login-policy";
 import { decoyVerify, hashPassword, needsRehash, verifyPassword } from "./password";
+import { claimCartForUser } from "@/lib/cart/cart";
+import { homeFor } from "./dal";
 import { safeNextPath } from "./redirect";
 import { requestMeta } from "./request";
 import {
@@ -84,6 +93,8 @@ export async function login(_prev: FormState, form: FormData): Promise<FormState
       email: true,
       passwordHash: true,
       emailVerifiedAt: true,
+      // Decides where they land after signing in — see homeFor.
+      role: true,
     },
   });
 
@@ -120,7 +131,121 @@ export async function login(_prev: FormState, form: FormData): Promise<FormState
     },
   });
   await createSession(user.id);
-  redirect(safeNextPath(field(form, "next")));
+  // Whatever they put in the basket as a guest comes with them. A basket that
+  // evaporated at the login screen would work against the one thing an account
+  // is for here — turning a walk-in into a known customer.
+  await claimCartForUser(user.id);
+  // The fallback depends on who just signed in: a shop login belongs on the
+  // kitchen screen, not in the manager area it cannot open. An explicit `next`
+  // still wins, so a staff member sent to a deep link still lands on it.
+  redirect(safeNextPath(field(form, "next"), homeFor(user.role)));
+}
+
+// --------------------------------------------- signing in with a code
+
+/**
+ * The code journey, for the people who have no password — which is most of
+ * them.
+ *
+ * Accounts are made at the checkout from a name, a mobile and an email, so
+ * there is nothing to type the next time somebody comes back. They give the
+ * address, we email six digits, they type them in. A password is still
+ * accepted for the shop's own logins, where one exists.
+ *
+ * Both actions below answer an unknown address exactly as they answer a
+ * known one. "No account with that email" is a free membership check for
+ * anybody who wants to know whether a given person eats here.
+ */
+
+const CODE_SENT = "If that address has an account, a code is on its way to it.";
+
+export async function sendLoginCode(_prev: FormState, form: FormData): Promise<FormState> {
+  const values = { email: field(form, "email") ?? "" };
+  const parsed = emailOnlySchema.safeParse({ email: values.email });
+  if (!parsed.success) return { fieldErrors: fieldErrorsFrom(parsed.error), values };
+
+  const { email } = parsed.data;
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, name: true, email: true },
+  });
+
+  // The send is rate-limited inside issueLoginCode, and a refusal reads the
+  // same as a success here for the same reason an unknown address does.
+  if (user) await issueLoginCode(user);
+
+  return { notice: CODE_SENT, values: { ...values, sent: "1" } };
+}
+
+export async function loginWithCode(_prev: FormState, form: FormData): Promise<FormState> {
+  const values = { email: field(form, "email") ?? "", sent: "1" };
+  const parsed = emailOnlySchema.safeParse({ email: values.email });
+  if (!parsed.success) return { fieldErrors: fieldErrorsFrom(parsed.error), values };
+
+  const code = (field(form, "code") ?? "").replace(/\D/g, "");
+  if (code.length !== 6) {
+    return { fieldErrors: { code: "Enter the six digits we emailed you." }, values };
+  }
+
+  const { email } = parsed.data;
+  const meta = await requestMeta();
+  const since = new Date(Date.now() - LOGIN_WINDOW_MS);
+  const key = codeAttemptKey(email);
+
+  const [byAddress, byIp] = await Promise.all([
+    prisma.loginAttempt.findMany({
+      where: { identifier: key, success: false, createdAt: { gte: since } },
+      select: { createdAt: true },
+    }),
+    meta.ipHash
+      ? prisma.loginAttempt.findMany({
+          where: { ipHash: meta.ipHash, success: false, createdAt: { gte: since } },
+          select: { createdAt: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  const allowed = decideLogin(
+    byAddress.map((a) => a.createdAt),
+    byIp.map((a) => a.createdAt),
+  );
+  if (!allowed.ok) return { error: lockoutMessage(allowed.retryAfterSec), values };
+
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, role: true },
+  });
+
+  // An unknown address still records a failure, so the lockout cannot be
+  // used to work out which addresses exist by watching how fast it trips.
+  const checked = user
+    ? await checkLoginCode(user.id, code)
+    : ({ ok: false, reason: "invalid" } as const);
+
+  await prisma.loginAttempt.create({
+    data: { identifier: key, ipHash: meta.ipHash, success: checked.ok },
+  });
+
+  if (!checked.ok || !user) {
+    if (user && byAddress.length + 1 >= MAX_CODE_ATTEMPTS) await burnLoginCodes(user.id);
+    return {
+      error:
+        checked.ok || checked.reason === "expired"
+          ? "That code has expired. Ask for another."
+          : "That code isn't right.",
+      values,
+    };
+  }
+
+  // Reading the code proves the address, which is the only proof this
+  // account ever needed. A guest account becomes a verified one here.
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { lastLoginAt: new Date(), emailVerifiedAt: new Date() },
+  });
+  await createSession(user.id);
+  await claimCartForUser(user.id);
+  redirect(safeNextPath(field(form, "next"), homeFor(user.role)));
 }
 
 // ------------------------------------------------------- proving an address

@@ -1,27 +1,23 @@
-import { chooseStore, dismissStorePrompt } from "@/lib/store-actions";
-import { fullAddress, STORES } from "@/lib/stores";
+import { chooseStoreAndMode, dismissStorePrompt } from "@/lib/store-actions";
+import { fullAddress, STORES, DEFAULT_STORE } from "@/lib/stores";
 
 /**
- * The question, asked once, before anybody reads a price.
+ * Two questions, one panel: which shop, and collecting or delivered.
  *
- * It has to be asked rather than inferred. The three shops charge different
- * money — Chicken Over Rice is $12.99 in New Brunswick, $14.00 in Sayreville —
- * so a visitor who is never asked is quoted a stranger's prices and handed to
- * a kitchen forty minutes from them. Defaulting quietly is the behaviour this
- * replaces, not a fallback to be comfortable about.
+ * It has to ask rather than infer. The three shops charge different money —
+ * Chicken Over Rice is $12.99 in New Brunswick, $14.00 in Sayreville — so a
+ * visitor who is never asked is quoted a stranger's prices and handed to a
+ * kitchen forty minutes away.
  *
- * It says WHY, in one line. "Choose a location" is the kind of thing people
- * dismiss on reflex; "prices and what is on differ" is a reason to answer.
+ * The second question decides where they go next: collection is taken here,
+ * end to end, and delivery hands straight over to that shop's own delivery
+ * ordering page — the tap leaves the site. Asking it now rather than at the
+ * basket means a delivery customer never builds a basket we cannot hand over.
  *
- * Three forms and no JavaScript. Choosing re-renders the page without this,
- * which is also what closes it. "Not now" records only that they were asked:
- * they stay on the default shop and the header goes on saying so rather than
- * claiming they picked it.
- *
- * Shown on the pages where it changes something a customer is reading — the
- * homepage, the menu, a dish — and nowhere else. It is not on the manager, the
- * legal pages or an unsubscribe link, where it would be a question about
- * nothing.
+ * **Still works with no JavaScript**, which matters on a bad signal outside the
+ * shop at 1am. The shop is a radio group; the two method buttons each submit
+ * the same form with a different `mode`. So it is two taps and one round trip,
+ * and nothing can be half-answered — the action writes both cookies or neither.
  */
 export function StorePrompt() {
   return (
@@ -33,66 +29,89 @@ export function StorePrompt() {
         role="dialog"
         aria-labelledby="store-prompt-title"
         aria-describedby="store-prompt-why"
-        className="w-full max-w-[440px] rounded-t-3xl border-t p-6 pb-8 sm:rounded-3xl sm:border sm:pb-6"
+        className="w-full max-w-[460px] rounded-t-3xl border-t p-6 pb-8 sm:rounded-3xl sm:border sm:pb-6"
         style={{
           borderColor: "var(--line-strong)",
           background: "var(--bg-panel)",
           boxShadow: "0 -30px 60px -20px #000",
         }}
       >
-        <p className="kuro-label kuro-label-accent">Three shops</p>
+        <p className="kuro-label kuro-label-accent">Two quick things</p>
         <h2 id="store-prompt-title" className="kuro-serif mt-3 text-[26px] leading-tight">
-          Which one is yours?
+          Which shop, and how?
         </h2>
         <p
           id="store-prompt-why"
           className="mt-2.5 text-[15px] leading-relaxed"
           style={{ color: "var(--muted)" }}
         >
-          Prices and what&rsquo;s on differ between them, so the menu you see comes from the shop
-          you pick. You can change it any time in the header.
+          Prices and what&rsquo;s on differ between the shops, so the menu comes from the one you
+          pick. You can change both any time in the header.
         </p>
 
-        <ul className="mt-5 flex flex-col gap-2">
-          {STORES.map((store) => (
-            <li key={store.slug}>
-              <form action={chooseStore}>
-                <input type="hidden" name="store" value={store.slug} />
-                <button
-                  type="submit"
-                  className="flex w-full items-center gap-3 rounded-2xl border px-4 py-3.5 text-left"
-                  style={{ borderColor: "var(--line)", background: "rgb(242 236 228 / 0.04)" }}
-                >
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 24 24"
-                    className="size-[18px] shrink-0"
-                    fill="none"
-                    stroke="var(--accent)"
-                    strokeWidth="2"
+        <form action={chooseStoreAndMode} className="mt-5">
+          <fieldset className="border-0 p-0">
+            <legend className="sr-only">Which shop</legend>
+            <ul className="flex flex-col gap-2">
+              {STORES.map((store) => (
+                <li key={store.slug}>
+                  <label
+                    className="flex cursor-pointer items-center gap-3 rounded-2xl border px-4 py-3.5"
+                    style={{ borderColor: "var(--line)", background: "rgb(242 236 228 / 0.04)" }}
                   >
-                    <path d="M12 21s7-5.5 7-11a7 7 0 1 0-14 0c0 5.5 7 11 7 11Z" />
-                    <circle cx="12" cy="10" r="2.5" />
-                  </svg>
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className="block text-[16px] font-semibold"
-                      style={{ color: "var(--ink)" }}
-                    >
-                      {store.name}
+                    <input
+                      type="radio"
+                      name="store"
+                      value={store.slug}
+                      // One is pre-selected so the method buttons are never
+                      // pressed against an empty choice. It is the default shop,
+                      // and the label below says which, so nothing is put in
+                      // their mouth silently.
+                      defaultChecked={store.slug === DEFAULT_STORE}
+                      className="h-5 w-5 flex-none accent-[var(--accent)]"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[16px] font-semibold" style={{ color: "var(--ink)" }}>
+                        {store.name}
+                      </span>
+                      <span className="block text-[13px]" style={{ color: "var(--muted)" }}>
+                        {fullAddress(store)}
+                      </span>
                     </span>
-                    <span className="block text-[13px]" style={{ color: "var(--muted)" }}>
-                      {fullAddress(store)}
-                    </span>
-                  </span>
-                  <span aria-hidden="true" style={{ color: "var(--muted-dim)" }}>
-                    →
-                  </span>
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </fieldset>
+
+          <p className="mt-5 text-[15px] font-semibold" style={{ color: "var(--ink)" }}>
+            Collecting it, or having it delivered?
+          </p>
+
+          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
+            <button
+              type="submit"
+              name="mode"
+              value="takeout"
+              className="flex-1 rounded-2xl px-4 py-4 text-[16px] font-bold"
+              style={{ background: "var(--accent)", color: "#fff" }}
+            >
+              I&rsquo;ll collect it
+            </button>
+            <button
+              type="submit"
+              name="mode"
+              value="delivery"
+              className="flex-1 rounded-2xl border px-4 py-4 text-[16px] font-bold"
+              style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
+            >
+              Deliver it
+              <span className="mt-0.5 block text-[12px] font-normal" style={{ color: "var(--muted)" }}>
+                Opens our delivery ordering page
+              </span>
+            </button>
+          </div>
+        </form>
 
         <form action={dismissStorePrompt} className="mt-4 flex justify-center">
           <button
@@ -100,7 +119,7 @@ export function StorePrompt() {
             className="px-3 py-2 text-[14px] underline underline-offset-4"
             style={{ color: "var(--muted-dim)" }}
           >
-            Not now &mdash; show me New Brunswick
+            Just let me look at the menu
           </button>
         </form>
       </div>

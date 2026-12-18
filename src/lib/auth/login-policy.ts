@@ -100,3 +100,41 @@ export function lockoutMessage(retryAfterSec: number): string {
   const minutes = Math.max(1, Math.ceil(retryAfterSec / 60));
   return `Too many failed attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`;
 }
+
+// --------------------------------------------------- guests at the checkout
+
+/** New accounts one address may create in an hour, before we stop obliging. */
+export const MAX_GUEST_ACCOUNTS_PER_IP = 6;
+
+/** The window those are counted over. */
+export const GUEST_WINDOW_MS = 60 * 60 * 1000;
+
+export type GuestDecision = { ok: true } | { ok: false; retryAfterSec: number };
+
+/**
+ * May this address have another account?
+ *
+ * The guest checkout is the one public endpoint that writes a `User` row,
+ * and it has to stay open — the whole point of it is that ordering a gyro
+ * does not require inventing a password. So it cannot be gated behind a
+ * challenge; it can only be rationed.
+ *
+ * Six an hour from one address is far more than a household orders and far
+ * less than a script wants. A real customer never meets this: they make one
+ * account, ever, and every visit after that is the code-by-email path.
+ *
+ * Pure, so the arithmetic is testable without a database.
+ */
+export function decideGuestSignup(recent: Date[], now: Date = new Date()): GuestDecision {
+  const since = now.getTime() - GUEST_WINDOW_MS;
+  const inWindow = recent
+    .map((d) => d.getTime())
+    .filter((t) => t > since)
+    .sort((a, b) => a - b);
+
+  if (inWindow.length < MAX_GUEST_ACCOUNTS_PER_IP) return { ok: true };
+
+  // Free again when the oldest one in the window ages out.
+  const oldest = inWindow[0]!;
+  return { ok: false, retryAfterSec: Math.max(1, Math.ceil((oldest + GUEST_WINDOW_MS - now.getTime()) / 1000)) };
+}

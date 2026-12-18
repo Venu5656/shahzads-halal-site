@@ -5,11 +5,12 @@ import { ItemDetail } from "@/components/menu/ItemDetail";
 import "../../kuro.css";
 import { KuroHeader } from "@/components/kuro/KuroHeader";
 import { formatCents } from "@/lib/money";
-import { isSoldOut, startingPriceCents } from "@/lib/menu/pricing";
+import { hasPriceRange, isSoldOut, startingPriceCents } from "@/lib/menu/pricing";
 import { cutoutShadow } from "@/lib/menu/images";
 import { getMenuItem } from "@/lib/menu/queries";
-import { chosenStore, shouldAskForStore } from "@/lib/store-choice";
+import { chosenOrderMode, chosenStore, shouldAskForStore } from "@/lib/store-choice";
 import { StorePrompt } from "@/components/kuro/StorePrompt";
+import { OrderPanel } from "@/components/cart/OrderPanel";
 
 /**
  * Never cached.
@@ -61,11 +62,21 @@ export async function generateMetadata({
  * One item, full page. This is what a phone gets when it taps a card, and what
  * any shared link opens. The desktop dialog renders the same <ItemDetail>.
  */
-export default async function MenuItemPage({ params }: { params: Promise<{ slug: string }> }) {
+export default async function MenuItemPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>;
+  searchParams: Promise<{ basket?: string }>;
+}) {
   const store = await chosenStore();
+  const mode = await chosenOrderMode();
   const askForStore = await shouldAskForStore();
-  const item = await getMenuItem((await params).slug, store.slug);
+  const slug = (await params).slug;
+  const item = await getMenuItem(slug, store.slug);
   if (!item) notFound();
+
+  const showBasket = (await searchParams).basket === "1";
 
   const soldOut = isSoldOut(item);
   const from = startingPriceCents(item);
@@ -73,6 +84,7 @@ export default async function MenuItemPage({ params }: { params: Promise<{ slug:
   return (
     <>
       {askForStore ? <StorePrompt /> : null}
+      {showBasket ? <OrderPanel closeHref={`/menu/${slug}`} /> : null}
       <KuroHeader />
       <main className="pb-24">
       <div className="relative aspect-[16/10] w-full overflow-hidden sm:aspect-[21/9]">
@@ -103,7 +115,14 @@ export default async function MenuItemPage({ params }: { params: Promise<{ slug:
           <p className="mt-3 text-[17px] leading-relaxed text-muted">{item.description}</p>
           <div className="mt-4 flex items-center gap-3">
             {from !== null ? (
-              <span className="text-[22px] font-bold text-gold">{formatCents(from)}</span>
+              <span className="text-[22px] font-bold text-gold">
+                {/* The page's one price. ItemDetail used to print a second,
+                    differently-styled copy of it a few lines below. */}
+                {hasPriceRange(item) ? (
+                  <span className="text-[13px] font-medium text-muted">from </span>
+                ) : null}
+                {formatCents(from)}
+              </span>
             ) : null}
             {soldOut ? (
               <span className="rounded-full bg-brand/15 px-3 py-1.5 text-[12px] font-black tracking-[0.08em] uppercase text-brand-2">
@@ -113,7 +132,7 @@ export default async function MenuItemPage({ params }: { params: Promise<{ slug:
           </div>
         </header>
 
-        <ItemDetail item={item} store={store} />
+        <ItemDetail item={item} store={store} mode={mode} />
       </div>
       </main>
     </>

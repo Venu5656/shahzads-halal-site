@@ -1,9 +1,18 @@
 "use server";
 
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { isStoreSlug } from "@/lib/stores";
-import { STORE_COOKIE, STORE_COOKIE_MAX_AGE, STORE_PROMPT_COOKIE } from "@/lib/store-choice";
+import { servedOverHttps } from "@/lib/http";
+import { orderUrl } from "@/lib/ordering";
+import {
+  ORDER_MODE_COOKIE,
+  STORE_COOKIE,
+  STORE_COOKIE_MAX_AGE,
+  STORE_PROMPT_COOKIE,
+  isOrderMode,
+} from "@/lib/store-choice";
 
 /**
  * Choosing a shop.
@@ -17,24 +26,6 @@ import { STORE_COOKIE, STORE_COOKIE_MAX_AGE, STORE_PROMPT_COOKIE } from "@/lib/s
  * should produce an error page here; the worst case is that the shop does not
  * change, which is visible on the very next render.
  */
-/**
- * Whether this request arrived over https, taken from the request rather than
- * from NODE_ENV.
- *
- * Marking the cookie Secure on a production build that is being served over
- * plain http means Safari throws it away without a word: the panel closes, the
- * header shows the new shop from that one response, and the next page is back
- * to the default. The customer has no way to tell that their choice did not
- * take. Vercel terminates TLS and forwards x-forwarded-proto, so the real site
- * still gets Secure; a local production build on http does not need it.
- */
-async function servedOverHttps(): Promise<boolean> {
-  const proto = (await headers()).get("x-forwarded-proto");
-  // The header can be a list when more than one proxy has handled it; the
-  // first entry is the one the client spoke.
-  return proto?.split(",")[0]?.trim() === "https";
-}
-
 export async function chooseStore(formData: FormData): Promise<void> {
   const slug = String(formData.get("store") ?? "");
   if (!isStoreSlug(slug)) return;
@@ -75,6 +66,72 @@ export async function chooseStore(formData: FormData): Promise<void> {
 export async function dismissStorePrompt(): Promise<void> {
   const jar = await cookies();
   jar.set(STORE_PROMPT_COOKIE, "1", {
+    path: "/",
+    maxAge: STORE_COOKIE_MAX_AGE,
+    sameSite: "lax",
+    httpOnly: true,
+    secure: await servedOverHttps(),
+  });
+  revalidatePath("/", "layout");
+}
+
+/**
+ * Answer both questions at once.
+ *
+ * One submit, because they are one decision in the customer's head: "Parlin,
+ * picking up." Two round trips to answer two radio groups is two chances to
+ * abandon, and the owner was specific that this is one popup with two
+ * questions.
+ *
+ * Returns nothing and sets nothing when either answer is missing — the panel
+ * stays open and the customer sees the same question, rather than getting half
+ * a choice recorded.
+ *
+ * **Delivery leaves immediately.** We do not deliver; that shop's own delivery
+ * page does, and there is no basket we could hand over to it. So the answer
+ * "deliver it" is not a mode this site then renders itself in — it is a
+ * departure, and the one tap takes them there. Keeping them here afterwards
+ * only gives them a site that cannot finish their order.
+ *
+ * The cookies are still written on the way out. They come back eventually, and
+ * when they do the shop they picked is the shop they get.
+ */
+export async function chooseStoreAndMode(formData: FormData): Promise<void> {
+  const slug = String(formData.get("store") ?? "");
+  const mode = String(formData.get("mode") ?? "");
+  if (!isStoreSlug(slug) || !isOrderMode(mode)) return;
+
+  const jar = await cookies();
+  const options = {
+    path: "/",
+    maxAge: STORE_COOKIE_MAX_AGE,
+    sameSite: "lax" as const,
+    httpOnly: true,
+    secure: await servedOverHttps(),
+  };
+
+  jar.set(STORE_COOKIE, slug, options);
+  jar.set(ORDER_MODE_COOKIE, mode, options);
+  jar.set(STORE_PROMPT_COOKIE, "1", options);
+
+  if (mode === "delivery") {
+    const href = orderUrl("store-prompt", { store: slug });
+    // Null only if that shop's link is malformed, which would be a mistake in
+    // this repo. Falling through leaves them here with the panel closed,
+    // rather than on a dead redirect.
+    if (href) redirect(href);
+  }
+
+  revalidatePath("/", "layout");
+}
+
+/** Change just the method later, from the basket or the header. */
+export async function chooseOrderMode(formData: FormData): Promise<void> {
+  const mode = String(formData.get("mode") ?? "");
+  if (!isOrderMode(mode)) return;
+
+  const jar = await cookies();
+  jar.set(ORDER_MODE_COOKIE, mode, {
     path: "/",
     maxAge: STORE_COOKIE_MAX_AGE,
     sameSite: "lax",

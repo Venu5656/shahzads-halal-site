@@ -3,13 +3,20 @@ import { orderUrl, ORDER_FALLBACK_TEL } from "@/lib/ordering";
 import { chosenStore, hasChosenStore } from "@/lib/store-choice";
 import { LogoMenu } from "./LogoMenu";
 import { StorePicker } from "./StorePicker";
+import { chosenOrderMode } from "@/lib/store-choice";
+import { cartCount } from "@/lib/cart/cart";
+import { getCurrentUser } from "@/lib/auth/dal";
+import { BasketLink } from "@/components/cart/BasketLink";
 
 /**
  * The counter's header.
  *
- * No cart and no account link. Ordering is DoorDash's, and nobody but the
- * owner has a reason to sign in — so the login lives at /admin and is not
- * advertised here. A customer should never learn this site has a login.
+ * It carries a basket and a way into an account, both of which it once
+ * deliberately did not. That was right while ordering belonged to the
+ * delivery page and the only login was the owner's — a customer had no
+ * reason to sign in and seeing a login would only have puzzled them. Orders
+ * and points are ours now, so a customer who has a balance needs somewhere
+ * to see it, and a page nothing links to is a page nobody finds.
  *
  * Still a server component, and still nothing here that changes after the
  * page is sent — but it is now rendered per request, because which shop the
@@ -39,8 +46,23 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
   const store = await chosenStore();
   const chosen = await hasChosenStore();
   const href = orderUrl("header", { store });
+  const mode = await chosenOrderMode();
+  const basket = mode === "delivery" ? 0 : await cartCount();
+  const user = await getCurrentUser();
 
-  const orderButton = href ? (
+  /*
+   * The button is the basket unless they asked for delivery.
+   *
+   * Not "unless they asked for collection": nobody who chose delivery is
+   * still here — that answer takes them to the delivery page on the spot — so
+   * the only people with no answer recorded are the ones who waved the panel
+   * away, and they are collecting until they say otherwise. Reading it the
+   * other way round is what left a dismissed panel with no way to order here
+   * at all.
+   */
+  const orderButton = mode !== "delivery" ? (
+    <BasketLink count={basket} />
+  ) : href ? (
     <a
       href={href}
       target="_blank"
@@ -68,7 +90,13 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
             up the nav is on the header already and the logo goes home, which
             is what a logo should do when there is room for both. */}
         <div className="md:hidden">
-          <LogoMenu />
+          <LogoMenu
+            account={
+              user
+                ? { href: "/account", label: "Your account" }
+                : { href: "/login", label: "Log in" }
+            }
+          />
         </div>
 
         <Link
@@ -110,6 +138,36 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
             </Link>
           ))}
         </nav>
+
+        {/* Into their account, or into having one.
+         *
+         * A disc with an initial rather than the word "Account", because at
+         * this size the word competes with the order button beside it, and
+         * the order button is what this header is for. Signed out it is the
+         * word "Log in", since an initial of nobody means nothing. */}
+        {user ? (
+          <Link
+            href="/account"
+            aria-label={`Your account, ${user.name}`}
+            title="Your account"
+            className="grid size-9 shrink-0 place-items-center rounded-full border text-[14px] font-bold md:order-5"
+            style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
+          >
+            {user.name.trim().charAt(0).toUpperCase() || "?"}
+          </Link>
+        ) : (
+          /* Hidden on the narrowest screens, where "Log in" beside a full
+             order button pushed the button off the right edge. It is in the
+             logo menu there instead. The signed-in disc above stays at every
+             width: it is 36px, and it is how somebody checks their points. */
+          <Link
+            href="/login"
+            className="hidden shrink-0 text-[13px] whitespace-nowrap sm:inline md:order-5"
+            style={{ color: "var(--muted)" }}
+          >
+            Log in
+          </Link>
+        )}
 
         {orderButton}
       </div>

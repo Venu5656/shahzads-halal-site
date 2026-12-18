@@ -12,17 +12,22 @@ import { CATEGORIES, MENU_ITEMS, OPTION_GROUPS, RETIRED_SLUGS } from "../src/lib
 import { hashPassword } from "../src/lib/auth/password";
 import { normalizePhone } from "../src/lib/auth/phone";
 import { passwordProblem } from "../src/lib/auth/login-policy";
+import { STORES } from "../src/lib/stores";
 
 const prisma = new PrismaClient();
 
 
 async function main() {
   // --- store settings ------------------------------------------------------
-  await prisma.storeSettings.upsert({
-    where: { id: "store" },
-    update: {},
-    create: { id: "store" },
-  });
+  // One row per shop. Update is empty on purpose: re-seeding must never undo a
+  // pause or a tax rate the manager set from the dashboard.
+  for (const { slug } of STORES) {
+    await prisma.storeSettings.upsert({
+      where: { storeSlug: slug },
+      update: {},
+      create: { storeSlug: slug },
+    });
+  }
 
   // --- categories ----------------------------------------------------------
   const categoryIds = new Map<string, string>();

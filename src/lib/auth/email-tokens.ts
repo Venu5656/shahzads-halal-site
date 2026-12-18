@@ -24,7 +24,17 @@ import { requestMeta } from "./request";
  * link (a mail client prefetching it, then the human) cannot both succeed.
  */
 
-const PATHS: Record<EmailTokenPurpose, string> = {
+/**
+ * Where each emailed link points.
+ *
+ * LOGIN_CODE is absent on purpose: it is a code typed back into the page the
+ * customer is already standing on, not a link to follow, and it is issued and
+ * spent by `login-codes.ts` rather than here. The type below makes that a
+ * compile error rather than a surprise if anyone routes one through this file.
+ */
+type LinkPurpose = Exclude<EmailTokenPurpose, "LOGIN_CODE">;
+
+const PATHS: Record<LinkPurpose, string> = {
   VERIFY_EMAIL: "/verify-email",
   RESET_PASSWORD: "/reset-password",
 };
@@ -43,7 +53,7 @@ export async function issueEmailToken(options: {
   userId: string;
   name: string;
   email: string;
-  purpose: EmailTokenPurpose;
+  purpose: LinkPurpose;
 }): Promise<IssueResult> {
   const { userId, name, email, purpose } = options;
   const meta = await requestMeta();
@@ -117,7 +127,7 @@ export type SpentToken =
  */
 export async function spendEmailToken(
   token: string,
-  purpose: EmailTokenPurpose,
+  purpose: LinkPurpose,
 ): Promise<SpentToken> {
   // Bound the work an attacker can make us do before any database call.
   if (!token || token.length > 128) return { ok: false, reason: "invalid" };

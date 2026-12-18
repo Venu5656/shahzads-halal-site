@@ -61,5 +61,20 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
+    env: {
+      /*
+       * A webhook secret, and deliberately no secret key.
+       *
+       * `stripeConfigured()` reads STRIPE_SECRET_KEY, so the checkout stays
+       * on its no-keys path and nothing here ever calls Stripe. What this
+       * does enable is /api/stripe/webhook, which lets the ordering suite
+       * mark an order paid the way production does — signature check,
+       * duplicate-event table, points settlement — instead of reaching
+       * past it into the database.
+       */
+      STRIPE_WEBHOOK_SECRET: "whsec_e2e_only_not_a_real_secret",
+      /* Mail goes to .mail/outbox.jsonl, where the tests can read it. */
+      EMAIL_TRANSPORT: "outbox",
+    },
   },
 });

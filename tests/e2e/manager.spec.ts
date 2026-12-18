@@ -72,7 +72,9 @@ async function signIn(page: Page) {
       role: "OWNER",
     },
   });
-  await page.goto("/login");
+  // The password form is behind ?password=1 now; the plain page
+  // leads with the code a customer gets emailed.
+  await page.goto("/login?password=1");
   await page.getByLabel("Email or mobile number").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
@@ -273,14 +275,20 @@ test("a customer cannot reach it, even signed in", async ({ page }) => {
   });
 
   try {
-    await page.goto("/login");
+    // The password form is behind ?password=1; the plain page leads with
+    // the code a customer gets emailed.
+    await page.goto("/login?password=1");
     await page.getByLabel("Email or mobile number").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Log in", exact: true }).click();
     // Wait for the login to finish before asking for the page again, or the
     // second request can race ahead of the session cookie and read as "not
     // signed in" — which looks exactly like the thing being tested.
-    await page.waitForURL(/\/admin$/);
+    // A customer lands on their own account, not the manager area — that
+    // fallback used to be /admin, which sent them to a screen their role
+    // cannot open. Waiting for the real destination before asking for the
+    // one they must not have.
+    await page.waitForURL(/\/account$/);
     expect(await prisma.session.count({ where: { user: { email } } })).toBe(1);
 
     const response = await page.goto("/admin");
@@ -315,7 +323,9 @@ test("narrows the menu to one section, and keeps him there after a save", async 
 
     await bar.getByRole("link", { name: /^Sides/ }).click();
     await page.waitForURL(/category=sides/);
-    await expect(rows).toHaveCount(12);
+    // Twelve off the board plus the six pots of sauce, which moved here when
+    // the Extra Sauces section was folded away.
+    await expect(rows).toHaveCount(18);
 
     // The dish that used to be five screens down is now on the first one.
     const pita = page.locator("li").filter({ has: page.getByText("Pita Bread", { exact: true }) }).first();

@@ -28,7 +28,16 @@ const LINKS = [
   { href: "/#deals", label: "Deals" },
 ];
 
-export function LogoMenu() {
+export function LogoMenu({
+  /**
+   * Where the account lives, for the one width where the header cannot
+   * spare the room for it. Null when nobody is signed in and there is
+   * nothing to call it.
+   */
+  account,
+}: {
+  account?: { href: string; label: string } | null;
+} = {}) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -130,7 +139,7 @@ export function LogoMenu() {
       >
         <nav aria-label="Site">
           <ul className="flex flex-col py-2">
-            {LINKS.map((link) => (
+            {[...LINKS, ...(account ? [{ href: account.href, label: account.label }] : [])].map((link) => (
               <li key={link.label}>
                 <Link
                   href={link.href}

@@ -22,6 +22,8 @@ import type { PricedItem } from "./pricing";
  */
 
 export type MenuItemView = PricedItem & {
+  /** Bottled water is the only untaxed thing on this menu. */
+  isTaxable: boolean;
   description: string;
   imagePath: string;
   badge: string | null;
@@ -75,6 +77,7 @@ function toView(row: ItemRow): MenuItemView {
     description: row.description,
     imagePath: row.imagePath,
     basePriceCents: own ?? row.basePriceCents,
+    isTaxable: row.isTaxable,
     isAvailable: row.isAvailable,
     outOfStockUntil: row.outOfStockUntil,
     badge: row.badge,

@@ -21,29 +21,27 @@ describe("menu data", () => {
   it("has the sections the printed menu has, in its order", () => {
     // Name and slug are separate now: the label is what the board says, the
     // slug is an address that must not move when the label changes.
+    // Two sections the board prints are folded in here: the single salad
+    // platter sits with the platters, and the pots of sauce with the sides.
     expect(CATEGORIES.map((c) => c.name)).toEqual([
       "Signature Platters",
-      "Salad Platters",
       "Gyros",
       "Sandwiches",
       "Wings",
       "Sides",
       "Desserts & Sweets",
       "Beverages",
-      "Extra Sauces",
     ]);
     // These are in URLs, in the homepage's own filter and in the #platters
     // anchor the hero button points at. Renaming a section must not touch them.
     expect(CATEGORIES.map((c) => c.slug)).toEqual([
       "platters",
-      "salad-platters",
       "gyros",
       "sandwiches",
       "wings",
       "sides",
       "desserts-and-sweets",
       "beverages",
-      "extra-sauces",
     ]);
   });
 
@@ -51,15 +49,15 @@ describe("menu data", () => {
     const counts: Record<string, number> = {};
     for (const item of MENU_ITEMS) counts[item.category] = (counts[item.category] ?? 0) + 1;
     expect(counts).toEqual({
-      "Signature Platters": 10,
-      "Salad Platters": 1,
+      // 10 off the board plus the salad platter, which is one of them.
+      "Signature Platters": 11,
       Gyros: 9,
       Sandwiches: 9,
       Wings: 1,
-      Sides: 12,
+      // 12 off the board plus the six pots of sauce.
+      Sides: 18,
       "Desserts & Sweets": 5,
       Beverages: 3,
-      "Extra Sauces": 6,
     });
   });
 
@@ -203,17 +201,17 @@ describe("menu data", () => {
   it("offers sauce on the side on platters and gyros only — elsewhere it is a dip", () => {
     for (const item of MENU_ITEMS) {
       const onTheSide = item.optionGroups.includes("extra-sauce");
-      const expected =
-        item.category === "Signature Platters" ||
-        item.category === "Salad Platters" ||
-        item.category === "Gyros";
+      // The salad platter is a Signature Platter now, so this covers it too.
+      const expected = item.category === "Signature Platters" || item.category === "Gyros";
       expect(onTheSide).toBe(expected);
     }
   });
 
   it("sells every house sauce on its own, at the board's 75c", () => {
-    const dips = MENU_ITEMS.filter((item) => item.category === "Extra Sauces");
+    // Filed under Sides since the Extra Sauces section was folded away.
+    const dips = MENU_ITEMS.filter((item) => item.slug.startsWith("dip-"));
     expect(dips).toHaveLength(SAUCES.length);
+    expect(dips.every((dip) => dip.category === "Sides")).toBe(true);
     for (const dip of dips) {
       expect(dip.basePriceCents).toBe(75);
       expect(dip.optionGroups).toEqual([]);
@@ -229,10 +227,7 @@ describe("menu data", () => {
   it("gives free sauces to platters and gyros only", () => {
     for (const item of MENU_ITEMS) {
       const free = item.optionGroups.includes("sauce-choice");
-      const expected =
-        item.category === "Signature Platters" ||
-        item.category === "Salad Platters" ||
-        item.category === "Gyros";
+      const expected = item.category === "Signature Platters" || item.category === "Gyros";
       expect(free).toBe(expected);
     }
   });
@@ -264,10 +259,24 @@ describe("option groups", () => {
     }
   });
 
-  it("lets a platter take three sauces, free", () => {
+  it("lets a platter take as many sauces as it likes, free", () => {
     const sauces = OPTION_GROUPS.find((group) => group.slug === "sauce-choice")!;
-    expect(sauces.maxSelect).toBe(3);
+    // The owner's rule is no cap at all. The number is still a number, so the
+    // picker and the server validator have something to check, but it is the
+    // whole list — which is the same as no limit.
+    expect(sauces.maxSelect).toBe(sauces.options.length);
     expect(sauces.options.every((option) => option.priceCents === 0)).toBe(true);
+  });
+
+  it("does not offer BBQ as a sauce to put on a dish", () => {
+    // Taken off the choosable list by the owner. It is still a sauce the shop
+    // makes — it is one of the wing sauces, and still sold as a 75¢ pot of
+    // its own — so this checks the pickers, not the menu.
+    for (const slug of ["sauce-choice", "extra-sauce"]) {
+      const group = OPTION_GROUPS.find((g) => g.slug === slug)!;
+      expect(group.options.map((option) => option.slug)).not.toContain("bbq");
+    }
+    expect(WING_SAUCES.map((sauce) => sauce.slug)).toContain("bbq");
   });
 
   it("prices the wing sizes the way the rules do", () => {

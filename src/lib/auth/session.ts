@@ -19,6 +19,10 @@ export const sessionUserSelect = {
   emailVerifiedAt: true,
   pendingEmail: true,
   role: true,
+  /// The permission boundary for a STAFF login — see requireKitchen in dal.ts.
+  /// Carried on the session user so the gate never has to re-query for it.
+  storeSlug: true,
+  pointsBalance: true,
   createdAt: true,
 } as const;
 

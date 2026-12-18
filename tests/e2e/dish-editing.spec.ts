@@ -61,7 +61,9 @@ async function signIn(page: Page) {
       role: "OWNER",
     },
   });
-  await page.goto("/login");
+  // The password form is behind ?password=1 now; the plain page
+  // leads with the code a customer gets emailed.
+  await page.goto("/login?password=1");
   await page.getByLabel("Email or mobile number").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await page.getByRole("button", { name: "Log in", exact: true }).click();

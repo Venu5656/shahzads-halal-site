@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "../kuro.css";
-import { KuroHeader } from "@/components/kuro/KuroHeader";
 import { PriceForm } from "@/components/admin/PriceForm";
 import { StockForm } from "@/components/admin/StockForm";
 import { DishForm } from "@/components/admin/DishForm";
 import { logout } from "@/lib/auth/actions";
-import { STAFF_ROLES, requireRole } from "@/lib/auth/dal";
+import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { listForManager, priceAt } from "@/lib/menu/manage";
 import { isStoreSlug, STORES, type StoreSlug } from "@/lib/stores";
 import { stockModeOf } from "@/lib/menu/stock";
@@ -41,7 +40,7 @@ export default async function AdminPage({
 }: {
   searchParams: Promise<{ category?: string; shop?: string }>;
 }) {
-  const user = await requireRole(STAFF_ROLES, "/admin");
+  const user = await requireRole(BACK_OFFICE_ROLES, "/admin");
   const all = await listForManager();
   const now = new Date();
   const query = await searchParams;
@@ -109,9 +108,7 @@ export default async function AdminPage({
     });
 
   return (
-    <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader showStorePicker={false} />
-
+    <>
       <main className="mx-auto max-w-[1100px] px-6 pt-8 pb-24 sm:px-10">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div>
@@ -134,20 +131,6 @@ export default async function AdminPage({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <Link
-              href="/admin/subscribers"
-              className="rounded-full border px-5 py-3 text-[14px] font-semibold"
-              style={{ borderColor: "var(--line)", color: "var(--muted)" }}
-            >
-              The list
-            </Link>
-            <Link
-              href="/admin/offers"
-              className="rounded-full border px-5 py-3 text-[14px] font-semibold"
-              style={{ borderColor: "var(--line-strong)", color: "var(--ink)" }}
-            >
-              Offers
-            </Link>
             <form action={logout}>
               <button
                 type="submit"
@@ -341,6 +324,6 @@ export default async function AdminPage({
           </section>
         ))}
       </main>
-    </div>
+    </>
   );
 }

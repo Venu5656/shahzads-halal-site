@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "../../kuro.css";
-import { KuroHeader } from "@/components/kuro/KuroHeader";
-import { STAFF_ROLES, requireRole } from "@/lib/auth/dal";
+import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { PAGE_SIZE, roster, rosterTotals } from "@/lib/subscribers/roster";
 import { STORE_TIME_ZONE } from "@/lib/hours";
 
@@ -37,7 +36,7 @@ export default async function SubscribersPage({
 }: {
   searchParams: Promise<{ q?: string; page?: string }>;
 }) {
-  await requireRole(STAFF_ROLES, "/admin/subscribers");
+  await requireRole(BACK_OFFICE_ROLES, "/admin/subscribers");
   const sp = await searchParams;
   const q = (sp.q ?? "").slice(0, 120);
   const page = Math.max(0, Number.parseInt(sp.page ?? "0", 10) || 0);
@@ -56,9 +55,7 @@ export default async function SubscribersPage({
     `/admin/subscribers?${new URLSearchParams({ ...(q ? { q } : {}), ...(p ? { page: String(p) } : {}) })}`;
 
   return (
-    <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader showStorePicker={false} />
-
+    <>
       <main className="mx-auto max-w-[1100px] px-6 pt-8 pb-24 sm:px-10">
         <Link href="/admin" className="kuro-label" style={{ color: "var(--muted)" }}>
           ← Menu
@@ -189,6 +186,6 @@ export default async function SubscribersPage({
           </>
         )}
       </main>
-    </div>
+    </>
   );
 }

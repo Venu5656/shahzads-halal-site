@@ -19,6 +19,9 @@ datasource db {
 
 enum Role {
   CUSTOMER
+  /// Shop floor. One shared login per shop, scoped by User.storeSlug: sees that
+  /// shop's order queue and nothing else — no prices, no dashboard, no other shop.
+  STAFF
   MANAGER
   OWNER
 }
@@ -49,20 +52,34 @@ model User {
   /// A new address the customer asked for, held until they prove it.
   pendingEmail    String?
   role            Role      @default(CUSTOMER)
+  /// Which shop a STAFF login belongs to. Null for everyone else.
+  ///
+  /// This column IS the permission boundary for the kitchen screen, so it is
+  /// read on every staff request rather than trusted from a cookie or a URL.
+  /// A STAFF row without one can see nothing, which is the safe direction.
+  storeSlug       String?
+  /// Cached loyalty balance. The LoyaltyEvent ledger is the truth; this is a
+  /// read-cache so a menu page does not sum the ledger on every render, and it
+  /// is rebuildable from the ledger at any time.
+  pointsBalance   Int       @default(0)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   lastLoginAt     DateTime?
 
-  sessions     Session[]
-  emailTokens  EmailToken[]
-  orders       Order[]
-  cart         Cart?
-  auditLogs    AuditLog[]    @relation("AuditActor")
-  priceChanges PriceChange[]
-  invitesSent  StaffInvite[] @relation("InviteCreatedBy")
-  offers       Offer[]       @relation("OfferAuthor")
+  sessions      Session[]
+  emailTokens   EmailToken[]
+  orders        Order[]
+  /// Plural because a guest basket is merged in on sign-in, so an account can
+  /// hold two for the moment it takes to combine them.
+  carts         Cart[]
+  auditLogs     AuditLog[]     @relation("AuditActor")
+  priceChanges  PriceChange[]
+  invitesSent   StaffInvite[]  @relation("InviteCreatedBy")
+  offers        Offer[]        @relation("OfferAuthor")
+  loyaltyEvents LoyaltyEvent[]
 
   @@index([role])
+  @@index([storeSlug, role])
 }
 
 /// A signed-in device. The browser holds a random token; only its SHA-256
@@ -101,6 +118,10 @@ model LoginAttempt {
 enum EmailTokenPurpose {
   VERIFY_EMAIL
   RESET_PASSWORD
+  /// A six-digit code emailed to somebody signing in without a password.
+  /// Most customers never set one — they are made at checkout as guests —
+  /// so this is the ordinary way back into an account, not a fallback.
+  LOGIN_CODE
 }
 
 /// One row per emailed link. The link itself is never stored — only the
@@ -478,13 +499,28 @@ model MenuItemOptionGroup {
 
 /// Server-side cart for a signed-in customer. Guests keep theirs in
 /// localStorage and it is merged into this one at sign-in.
+/// A basket in progress.
+///
+/// Keyed by a cookie, NOT by the account, because most baskets are built before
+/// anybody signs in. The owner's whole reason for an account is to convert a
+/// walk-in into a known customer, and a cart that evaporated at the login
+/// screen would do the opposite — somebody rebuilding a basket at 2am just
+/// leaves.
+///
+/// So: `cartKey` always identifies it, and `userId` is filled in once they sign
+/// in. On login the guest cart is merged into whatever the account already had.
 model Cart {
   id        String     @id @default(cuid())
-  userId    String     @unique
-  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The opaque value in the customer's `cart` cookie. Always present.
+  cartKey   String     @unique
+  /// Set once they sign in. Null for a guest basket.
+  userId    String?
+  user      User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
   items     CartItem[]
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
+
+  @@index([userId])
 }
 
 model CartItem {
@@ -531,11 +567,34 @@ model Order {
   user        User        @relation(fields: [userId], references: [id])
   status      OrderStatus @default(PENDING_PAYMENT)
 
+  /// Which shop cooks it. No default on purpose: a default would file an order
+  /// under the wrong kitchen, which is the exact bug src/lib/stores.ts exists
+  /// to prevent, and it would do it silently.
+  storeSlug String
+
+  /// The trading day this order belongs to, in the shop's own local date.
+  ///
+  /// The kitchen closes at 3 AM, so an order at 01:30 on Saturday belongs to
+  /// FRIDAY. Stored at creation rather than derived later, because deriving it
+  /// goes wrong the first time the opening hours change — and every sales
+  /// figure would then quietly move with it. Date-only: it is a calendar label
+  /// in America/New_York, not an instant.
+  serviceDay DateTime @db.Date
+
   subtotalCents Int
+  /// Loyalty reward applied, in cents. Tax is charged on what remains AFTER
+  /// this comes off, so it is part of the money arithmetic, not a label.
+  discountCents Int @default(0)
   taxCents      Int
   tipCents      Int @default(0)
   totalCents    Int
   refundedCents Int @default(0)
+
+  /// Points this order earned, and points it consumed to pay for the discount.
+  /// Held here as well as in the ledger so a refund knows exactly what to
+  /// reverse without re-deriving it from rules that may since have changed.
+  pointsEarned Int @default(0)
+  pointsSpent  Int @default(0)
 
   paymentIntentId String?        @unique
   paymentMethod   PaymentMethod?
@@ -563,14 +622,51 @@ model Order {
   printedAt      DateTime?
   /// Set when a manager has silenced the new-order alarm for this order.
   acknowledgedAt DateTime?
+
+  /// When each customer email actually went.
+  ///
+  /// Not derived from the status stamps. A status change can be retried — a
+  /// double tap, a replayed Stripe webhook, a manager clearing a stuck
+  /// ticket — and "has this status" is not the same question as "has this
+  /// person been told". These are the idempotency key for the two notices,
+  /// so the second attempt sends nothing.
+  confirmedNoticeAt DateTime?
+  readyNoticeAt     DateTime?
+
+  /// Typed by hand on a cancel or a refund, and the only attribution that
+  /// exists for either.
+  ///
+  /// There is one shared login per shop, so the session says "Paterson", not
+  /// which person — and these are the two actions with money attached. The
+  /// field is compulsory in the UI; it is nullable here only because an action
+  /// taken by a manager under their own named login does not need it.
+  cancelledByName String?
+  refundedByName  String?
+
+  /// A customer asked for their money back. Staff may record this but may NOT
+  /// action it: it becomes a flag on the manager's dashboard, and only a
+  /// manager or the owner can refund against it.
+  refundRequestedAt     DateTime?
+  refundRequestedByName String?
+  refundRequestNote     String?
+  /// Cleared when the manager has refunded it or decided not to, so the queue
+  /// empties. Distinct from refundedAt: a request can be resolved by saying no.
+  refundResolvedAt      DateTime?
   /// Stamped once the receipt has gone out, so a retried webhook cannot send
   /// a second one.
-  receiptSentAt  DateTime?
+  receiptSentAt         DateTime?
 
-  items OrderItem[]
+  items         OrderItem[]
+  loyaltyEvents LoyaltyEvent[]
 
   @@index([status, createdAt])
   @@index([userId, createdAt])
+  /// The kitchen screen: this shop's live queue, newest first.
+  @@index([storeSlug, status, createdAt])
+  /// Every sales figure on the dashboard groups by these two.
+  @@index([storeSlug, serviceDay])
+  /// The manager's refund queue.
+  @@index([refundRequestedAt, refundResolvedAt])
 }
 
 model OrderItem {
@@ -595,18 +691,75 @@ model OrderItem {
 
 // ------------------------------------------------------- store + audit trail
 
-/// Single-row table (id = "store") holding operational switches.
+/// Operational switches, ONE ROW PER SHOP, keyed by the store slug.
+///
+/// This was a single row keyed "store", which meant "kitchen is slammed"
+/// stopped all three shops at once and every shop shared one set of holiday
+/// hours. Three kitchens have three bad nights on three different days.
 model StoreSettings {
-  id             String   @id @default("store")
-  /// "Kitchen is slammed" — blocks all new orders when true.
+  /// The store slug — see src/lib/stores.ts. No default: a default here is how
+  /// the single-row version happened.
+  storeSlug      String   @id
+  /// "Kitchen is slammed" — blocks new orders for THIS shop only.
   orderingPaused Boolean  @default(false)
   pausedMessage  String?
-  /// Per-day overrides of today's hours, as { "2026-09-20": [10, 24] }.
+  /// Per-day overrides of this shop's hours, as { "2026-09-20": [10, 24] }.
   hoursOverrides Json     @default("{}")
-  /// Sales tax rate in parts per million (6.625% = 66_250). PLACEHOLDER until
-  /// the owner confirms the rate and whether listed prices include it.
+  /// Sales tax rate in parts per million (6.625% = 66_250). Per shop because
+  /// nothing says three New Jersey towns stay on one rate forever.
   taxRatePpm     Int      @default(66250)
   updatedAt      DateTime @updatedAt
+}
+
+enum LoyaltyEventKind {
+  /// Points earned by spending.
+  EARN
+  /// Points consumed to pay for a reward.
+  SPEND
+  /// Earned points taken back because the order was refunded.
+  CLAWBACK
+  /// Spent points handed back because the order was refunded. The customer did
+  /// not receive the food, so they do not lose the reward they saved for.
+  RESTORE
+  /// A manual correction by the owner. Always carries a reason.
+  ADJUST
+}
+
+/// Every movement of every point, append-only.
+///
+/// Modelled on ConsentEvent, and for the same reason: "why does this customer
+/// have ninety points" has to be answerable a year later, and a bare counter on
+/// User cannot answer it. User.pointsBalance is a cache of the sum of these.
+///
+/// Nothing in here is ever updated or deleted. A mistake is corrected by
+/// appending its opposite, so the history stays true.
+model LoyaltyEvent {
+  id     String           @id @default(cuid())
+  userId String
+  user   User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind   LoyaltyEventKind
+  /// Signed, in points. EARN and RESTORE are positive; SPEND and CLAWBACK are
+  /// negative. ADJUST is either. Summing this column for a user reproduces
+  /// their balance exactly, which is what makes the cache verifiable.
+  points Int
+
+  /// The order that caused it. Null only for an ADJUST with no order behind it.
+  /// SetNull rather than Cascade: deleting an order must never silently rewrite
+  /// somebody's balance history.
+  orderId String?
+  order   Order?  @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  /// The balance immediately after this event, so a statement can be rendered
+  /// without re-summing, and so a drifted cache is detectable rather than
+  /// merely suspected.
+  balanceAfter Int
+
+  /// Why. Required on ADJUST, and useful on everything else.
+  reason    String?
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@index([orderId])
 }
 
 /// Every move a price has made, and who moved it.

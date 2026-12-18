@@ -1,4 +1,4 @@
-import { STAFF_ROLES, getCurrentUser } from "@/lib/auth/dal";
+import { BACK_OFFICE_ROLES, getCurrentUser } from "@/lib/auth/dal";
 import { rosterCsv } from "@/lib/subscribers/roster";
 
 export const dynamic = "force-dynamic";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   const user = await getCurrentUser();
-  if (!user || !STAFF_ROLES.includes(user.role)) {
+  if (!user || !BACK_OFFICE_ROLES.includes(user.role)) {
     return new Response("Not found", { status: 404 });
   }
 

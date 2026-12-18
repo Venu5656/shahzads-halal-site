@@ -50,9 +50,17 @@ export type SeedMenuItem = {
  * So the two are separate now. The name is what the board says and may change
  * whenever Shahzad likes; the slug is an address and does not move.
  */
+/*
+ * Seven sections, not nine.
+ *
+ * The salad platter is a platter — one dish whose meat is the choice — and
+ * a section of its own for a single item made the menu look longer than it
+ * is. The pots of sauce are a side you add to an order, which is what the
+ * Sides section is. Both moved rather than being dropped; nothing left the
+ * menu, there are just fewer tabs between a customer and the food.
+ */
 export const CATEGORIES = [
   { name: "Signature Platters", slug: "platters" },
-  { name: "Salad Platters", slug: "salad-platters" },
   { name: "Gyros", slug: "gyros" },
   { name: "Sandwiches", slug: "sandwiches" },
   { name: "Wings", slug: "wings" },
@@ -61,88 +69,19 @@ export const CATEGORIES = [
   // page groups add-ons by it.
   { name: "Desserts & Sweets", slug: "desserts-and-sweets" },
   { name: "Beverages", slug: "beverages" },
-  { name: "Extra Sauces", slug: "extra-sauces" },
 ] as const;
 
 export type CategoryName = (typeof CATEGORIES)[number]["name"];
 
 // ---------------------------------------------------------------- sauces
 
-export type Sauce = {
-  slug: string;
-  name: string;
-  color: string;
-  ink: string;
-  /** Heat, 0–5. */
-  heat: number;
-  description: string;
-};
-
-/** The six house sauces: free on platters and gyros, 75¢ on the side. */
-export const SAUCES: Sauce[] = [
-  {
-    slug: "white-sauce",
-    name: "White",
-    color: "#f3eee2",
-    ink: "#1b140f",
-    heat: 0,
-    description:
-      "The legend. Cool, creamy and tangy — the one you drown the whole platter in.",
-  },
-  {
-    slug: "hot-sauce",
-    name: "Hot",
-    color: "#d8321f",
-    ink: "#fff",
-    heat: 5,
-    description:
-      "Bright red, seriously spicy. A little goes a long way — respect the squeeze.",
-  },
-  {
-    slug: "green-sauce",
-    name: "Green",
-    color: "#7eae47",
-    ink: "#12200a",
-    heat: 2,
-    description:
-      "Herby and zesty with a fresh chili kick. Made for chicken and falafel.",
-  },
-  {
-    slug: "tahini",
-    name: "Tahini",
-    color: "#d8b07a",
-    ink: "#1b140f",
-    heat: 0,
-    description: "Rich, nutty sesame. Silky on falafel, perfect on lamb.",
-  },
-  {
-    slug: "bbq",
-    name: "BBQ",
-    color: "#6e2716",
-    ink: "#fff",
-    heat: 1,
-    description: "Smoky and sweet. Unexpectedly great on a chicken and lamb gyro.",
-  },
-  {
-    slug: "buffalo",
-    name: "Buffalo",
-    color: "#e8762a",
-    ink: "#1b140f",
-    heat: 3,
-    description: "Buttery, vinegary heat. Tangy enough to wake you up at 2 AM.",
-  },
-];
-
-/** The seven wing sauces printed under the WINGS heading. */
-export const WING_SAUCES = [
-  { slug: "hot", name: "Hot" },
-  { slug: "buffalo", name: "Buffalo" },
-  { slug: "bbq", name: "BBQ" },
-  { slug: "lemon-pepper", name: "Lemon Pepper" },
-  { slug: "sweet-thai-chilli", name: "Sweet Thai Chilli" },
-  { slug: "mango-habanero", name: "Mango Habanero" },
-  { slug: "hot-honey", name: "Hot Honey" },
-] as const;
+/*
+ * Moved to `src/lib/menu/sauces.ts` and re-exported here, so the client-side
+ * dish picker can read their colours without importing this whole file.
+ * Every existing importer of `@/lib/menu-data` is unaffected.
+ */
+export { SAUCES, WING_SAUCES, CHOOSABLE_SAUCES, type Sauce } from "@/lib/menu/sauces";
+import { SAUCES, WING_SAUCES, CHOOSABLE_SAUCES } from "@/lib/menu/sauces";
 
 // --------------------------------------------------------- option groups
 
@@ -163,15 +102,19 @@ export type SeedOptionGroup = {
 };
 
 const sauceOptions = (priceCents: number): SeedOption[] =>
-  SAUCES.map((s) => ({ slug: s.slug, name: s.name, priceCents }));
+  CHOOSABLE_SAUCES.map((s) => ({ slug: s.slug, name: s.name, priceCents }));
 
 export const OPTION_GROUPS: SeedOptionGroup[] = [
   {
     slug: "sauce-choice",
     name: "Sauce",
-    hint: "Free with platters and gyros. Pick up to three.",
+    // No cap. The owner's instruction is that somebody can have as many as
+    // they want, so the maximum is simply however many sauces there are —
+    // a real number rather than an unbounded one, because the picker and the
+    // server validator both need something to check against.
+    hint: "Free with platters and gyros. Take as many as you like.",
     minSelect: 0,
-    maxSelect: 3,
+    maxSelect: CHOOSABLE_SAUCES.length,
     options: sauceOptions(0),
   },
   {
@@ -310,7 +253,7 @@ export const OPTION_GROUPS: SeedOptionGroup[] = [
     name: "Extra sauce on the side",
     hint: "75¢ each.",
     minSelect: 0,
-    maxSelect: 6,
+    maxSelect: CHOOSABLE_SAUCES.length,
     options: sauceOptions(75),
   },
 ];
@@ -434,14 +377,14 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
 
 
-  // --------------------------------------------------- SALAD PLATTERS
   // One dish, and the meat is the choice. The rice platters are ten separate
   // dishes because the board prints them that way; this is one because the
-  // only thing that varies is what goes on top of it.
+  // only thing that varies is what goes on top of it — which is also why it
+  // sits with the platters rather than in a section containing only itself.
   {
     slug: "salad-platter",
     name: "Salad Platter",
-    category: "Salad Platters",
+    category: "Signature Platters",
     imagePath: pending("salad-platter"),
     description:
       "Everything off the flat-top over a chopped salad instead of rice, with your choice of meat and sauce.",
@@ -466,7 +409,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
     name: "Lamb",
     category: "Gyros",
     imagePath: "/img/menu/cutout/lamb-gyro.webp",
-    description: "Lamb with salad in pita — white, hot, tahini, BBQ, buffalo or green.",
+    description: "Lamb with salad in pita — white, hot, tahini, buffalo or green.",
     basePriceCents: 999,
     tags: [],
     optionGroups: GYRO_GROUPS,
@@ -858,16 +801,19 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
 ];
 
-// ----------------------------------------------------- EXTRA SAUCES
+// -------------------------------------------------- SAUCES, BY THE POT
 
 /**
- * The six sauces at 75¢ a pot. They are an add-on on a platter or a gyro, and
- * a line of their own with anything else.
+ * The six sauces at 75¢ a pot.
+ *
+ * Filed under Sides, because that is what they are: something you add to an
+ * order. They had a section to themselves, which put six 75¢ items on the
+ * same footing as the platters in the tab bar above the menu.
  */
 const EXTRA_SAUCES: SeedMenuItem[] = SAUCES.map((sauce) => ({
   slug: `dip-${sauce.slug}`,
   name: sauce.name,
-  category: "Extra Sauces" as const,
+  category: "Sides" as const,
   imagePath: `/img/menu/extras/dip-${sauce.slug}.svg`,
   description: sauce.description,
   basePriceCents: 75,

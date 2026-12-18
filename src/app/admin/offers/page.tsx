@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import "../../kuro.css";
-import { KuroHeader } from "@/components/kuro/KuroHeader";
-import { STAFF_ROLES, requireRole } from "@/lib/auth/dal";
+import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { prisma } from "@/lib/db";
 import { audienceSize } from "@/lib/offers/send";
 import { STORE_TIME_ZONE } from "@/lib/hours";
@@ -24,7 +23,7 @@ export const dynamic = "force-dynamic";
  * a page he stops opening.
  */
 export default async function OffersPage() {
-  await requireRole(STAFF_ROLES, "/admin/offers");
+  await requireRole(BACK_OFFICE_ROLES, "/admin/offers");
   const [audience, offers] = await Promise.all([
     audienceSize(),
     prisma.offer.findMany({
@@ -44,8 +43,7 @@ export default async function OffersPage() {
     });
 
   return (
-    <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader showStorePicker={false} />
+    <>
       <main className="mx-auto max-w-[840px] px-6 pt-8 pb-24 sm:px-10">
         <p className="kuro-label kuro-label-accent">Manager</p>
         <h1 className="kuro-serif mt-4 text-[clamp(34px,5vw,54px)]">Offers.</h1>
@@ -105,6 +103,6 @@ export default async function OffersPage() {
           </p>
         ) : null}
       </main>
-    </div>
+    </>
   );
 }

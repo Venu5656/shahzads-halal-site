@@ -2,9 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import "../../../kuro.css";
-import { KuroHeader } from "@/components/kuro/KuroHeader";
 import { PushButton } from "@/components/admin/PushButton";
-import { STAFF_ROLES, requireRole } from "@/lib/auth/dal";
+import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { prisma } from "@/lib/db";
 import { STORE_TIME_ZONE } from "@/lib/hours";
 
@@ -27,7 +26,7 @@ export const dynamic = "force-dynamic";
  * find out the tablet's keyboard is sticking.
  */
 export default async function OfferPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole(STAFF_ROLES, "/admin/offers");
+  await requireRole(BACK_OFFICE_ROLES, "/admin/offers");
   const { id } = await params;
 
   const offer = await prisma.offer.findUnique({ where: { id } });
@@ -56,8 +55,7 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
       : "—";
 
   return (
-    <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader showStorePicker={false} />
+    <>
       <main className="mx-auto max-w-[760px] px-6 pt-8 pb-24 sm:px-10">
         <Link href="/admin/offers" className="kuro-label" style={{ color: "var(--muted)" }}>
           ← Offers
@@ -124,6 +122,6 @@ export default async function OfferPage({ params }: { params: Promise<{ id: stri
           </section>
         ) : null}
       </main>
-    </div>
+    </>
   );
 }

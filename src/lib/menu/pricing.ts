@@ -39,6 +39,17 @@ export type PricedItem = {
 };
 
 export const MAX_QUANTITY = 20;
+
+/**
+ * Distinct lines one basket may hold.
+ *
+ * Quantity per line was capped and the number of lines was not, so a basket
+ * could be grown without limit — and every page load re-prices every line
+ * in it. Forty is more than the largest real order anybody has placed here
+ * (a family ordering for ten picks maybe fifteen different things) and far
+ * less than it takes to make the cart page expensive to render.
+ */
+export const MAX_CART_LINES = 40;
 export const MAX_NOTE_LENGTH = 200;
 
 /** Is this item orderable right now? */

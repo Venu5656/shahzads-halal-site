@@ -4,7 +4,8 @@ import { MenuBrowser } from "@/components/menu/MenuBrowser";
 import "../kuro.css";
 import { KuroHeader } from "@/components/kuro/KuroHeader";
 import { getMenu } from "@/lib/menu/queries";
-import { chosenStore, shouldAskForStore } from "@/lib/store-choice";
+import { chosenOrderMode, chosenStore, shouldAskForStore } from "@/lib/store-choice";
+import { OrderPanel } from "@/components/cart/OrderPanel";
 import { StorePrompt } from "@/components/kuro/StorePrompt";
 
 /**
@@ -29,35 +30,44 @@ export const metadata: Metadata = {
     "Platters over rice, gyros, cheesesteaks, wings and sides — every protein halal, on Easton Ave in New Brunswick. Delivery and pickup.",
 };
 
-export default async function MenuPage() {
+export default async function MenuPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ basket?: string }>;
+}) {
   const store = await chosenStore();
+  const mode = await chosenOrderMode();
   const askForStore = await shouldAskForStore();
   const categories = await getMenu(store.slug);
+  // The basket is a panel over this page rather than a page of its own, so
+  // adding a second thing does not mean navigating back to the food first.
+  const showBasket = (await searchParams).basket === "1";
 
   return (
     <>
       {askForStore ? <StorePrompt /> : null}
+      {showBasket ? <OrderPanel closeHref="/menu" /> : null}
       <KuroHeader />
       <main className="wrap pt-10 pb-28 sm:pt-14">
-      <div className="mb-9 flex flex-wrap items-end justify-between gap-6">
-        <div>
-          <span className="eyebrow">Delivery &amp; pickup · 152 Easton Ave</span>
-          <h1 className="mt-3 font-display text-[clamp(48px,9vw,96px)] leading-[0.88]">
-            The{" "}
-            <em className="font-serif text-[0.8em] font-bold tracking-[-0.03em] text-gold normal-case italic">
-              menu
-            </em>
-          </h1>
-        </div>
-        <p className="max-w-[420px] text-[17px] leading-relaxed text-muted">
-          Everything is made to order on the flat-top, with your pick of the sauces. These are{" "}
-          <strong className="font-semibold text-ink">{store.name}</strong> prices — the three
-          shops do not all charge the same, so change the shop in the header and these change
-          with it. Delivery and fees are added on the ordering page.
-        </p>
+      {/* The heading, and nothing else.
+       *
+       * There was a paragraph beside it explaining that food is made to
+       * order and that the three shops charge differently — true, and it
+       * cost a third of a phone screen before the first dish. Somebody who
+       * opened the menu came to read the menu. What that paragraph was
+       * really doing was naming the shop whose prices these are, and the
+       * line above does that in six words. */}
+      <div className="mb-7 sm:mb-9">
+        <span className="eyebrow">{store.name} · pickup &amp; delivery</span>
+        <h1 className="mt-3 font-display text-[clamp(44px,9vw,96px)] leading-[0.88]">
+          The{" "}
+          <em className="font-serif text-[0.8em] font-bold tracking-[-0.03em] text-gold normal-case italic">
+            menu
+          </em>
+        </h1>
       </div>
 
-      <MenuBrowser categories={categories} store={store} />
+      <MenuBrowser categories={categories} store={store} mode={mode} />
 
       <p className="mt-14 text-center text-[15px] text-muted">
         Something missing?{" "}

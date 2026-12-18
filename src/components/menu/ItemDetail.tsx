@@ -1,6 +1,6 @@
-import { formatCents } from "@/lib/money";
-import { isSoldOut, startingPriceCents, type PricedItem } from "@/lib/menu/pricing";
-import { deepLinksToDish, orderUrl, ORDER_FALLBACK_TEL } from "@/lib/ordering";
+import { isSoldOut, type PricedItem } from "@/lib/menu/pricing";
+import { orderUrl } from "@/lib/ordering";
+import { ItemOrderForm } from "./ItemOrderForm";
 import type { Store } from "@/lib/stores";
 
 export type DetailItem = PricedItem & {
@@ -10,109 +10,90 @@ export type DetailItem = PricedItem & {
 };
 
 /**
- * One dish, described.
+ * One dish, configured.
  *
- * This used to be a configurator: pick a rice, tick some sauces, watch a total
- * add up, add to a cart. Ordering is DoorDash's now, so none of that belongs
- * here — the choosing happens on their page.
+ * This is where the order is actually built now. It used to be a description —
+ * the option groups rendered as read-only text, under a button that handed the
+ * customer to the delivery page to choose all over again — and for a while it
+ * was both at once: the same rice and the same sauces printed as prose and
+ * then offered again as radio buttons three inches below. The prose is gone.
+ * Anything worth knowing about the choices is in the choices.
  *
- * What stays is the information, because it is the reason somebody reads a
- * menu at all: that a platter comes with a choice of rice, that three sauces
- * are free, that fries and a soda can be added for five dollars. Dropping the
- * options to "see DoorDash for details" would make this a worse menu than the
- * printed one on the wall.
+ * The price is gone from here too, for the same reason. Both things that
+ * render this — the dish page and the menu's dialog — already print it in
+ * their own header, and the running total on the basket button is the number
+ * that matters once somebody starts picking.
  *
- * So the groups are rendered as a description rather than a form: no inputs,
- * no state, no total. A server component with nothing to hydrate.
- *
- * The one thing it does do is aim the button. Somebody who read this page
- * decided they want THIS dish, and making them find it again on a menu of
- * seventy-five items is the step where orders are lost — so the link opens
- * this dish, at the shop they chose, with its add-to-cart already up. Four
- * dishes have no counterpart on DoorDash and open the shop's menu instead;
- * the page says which, rather than promising something it cannot do.
+ * **Collection is the default, and the only state with no cookie behind it.**
+ * Delivery is a departure: answering "deliver it" in the opening panel sends
+ * the customer straight to that shop's delivery page, so nobody who is still
+ * here has chosen it. Somebody who dismissed the panel, or whose cookie has
+ * expired, is a collection customer until they say otherwise — which is the
+ * opposite of how this read before, where an unanswered question meant the
+ * pickers never appeared and the only button on the page left the site.
  *
  * The shop arrives as a prop rather than being read here, because this same
  * component renders inside the menu's dialog, which is a client component.
  * Whoever renders it reads the cookie on the server and passes the answer
- * down, so the href is right in the markup that is sent — not corrected after
- * hydration, by which time somebody may already have tapped it.
+ * down, so the delivery link is right in the markup that is sent.
  */
-export function ItemDetail({ item, store }: { item: DetailItem; store: Store }) {
+export function ItemDetail({
+  item,
+  store,
+  mode,
+}: {
+  item: DetailItem;
+  store: Store;
+  /**
+   * Only "delivery" changes anything: it means somebody came back to the site
+   * after being handed over, and the honest thing to show them is the way
+   * back out. Null — never asked, or dismissed — is collection.
+   */
+  mode?: "takeout" | "delivery" | null;
+}) {
   const soldOut = isSoldOut(item);
-  const from = startingPriceCents(item);
   const href = orderUrl(`item-${item.slug}`, { store, dish: item.slug });
-  const opensThisDish = deepLinksToDish(item.slug, store);
+
+  if (soldOut) {
+    return (
+      <p className="text-[15px]" style={{ color: "var(--muted)" }}>
+        This one is off tonight. Everything else is on.
+      </p>
+    );
+  }
+
+  if (mode === "delivery" && href) {
+    return (
+      <div>
+        <a href={href} target="_blank" rel="noopener" className="kuro-cta">
+          Order now
+          <span aria-hidden="true" className="text-[17px] leading-none">→</span>
+        </a>
+        <p className="kuro-label mt-4" style={{ color: "var(--muted-dim)" }}>
+          You picked delivery · prices confirmed at checkout
+        </p>
+      </div>
+    );
+  }
 
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <p className="kuro-serif text-[30px]">
-          {from === null ? (
-            <span style={{ color: "var(--muted)" }}>Ask in store</span>
-          ) : (
-            <>
-              {item.optionGroups.some((g) => g.options.some((o) => o.priceCents > 0)) ? (
-                <span className="kuro-label mr-2" style={{ letterSpacing: "0.12em" }}>
-                  from
-                </span>
-              ) : null}
-              {formatCents(from)}
-            </>
-          )}
+    <div className="flex flex-col gap-5">
+      <ItemOrderForm item={item} />
+      {href ? (
+        <p className="text-[13.5px]" style={{ color: "var(--muted-dim)" }}>
+          Want it brought to you instead?{" "}
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener"
+            className="underline underline-offset-4"
+            style={{ color: "var(--muted)" }}
+          >
+            Switch to delivery
+          </a>
+          .
         </p>
-        {soldOut ? (
-          <p className="kuro-label kuro-label-accent mt-3">Sold out right now</p>
-        ) : null}
-      </div>
-
-      {item.optionGroups.length ? (
-        <dl className="flex flex-col gap-6">
-          {item.optionGroups.map((group) => (
-            <div key={group.id}>
-              <dt className="kuro-label kuro-label-accent">
-                {group.name}
-                {group.minSelect >= 1 ? " · choose one" : null}
-                {group.maxSelect > 1 ? ` · up to ${group.maxSelect}` : null}
-              </dt>
-              <dd className="mt-2 text-[15.5px] leading-[1.8]" style={{ color: "var(--muted)" }}>
-                {group.options
-                  .map((o) => (o.priceCents > 0 ? `${o.name} +${formatCents(o.priceCents)}` : o.name))
-                  .join(" · ")}
-              </dd>
-            </div>
-          ))}
-        </dl>
       ) : null}
-
-      <div>
-        {soldOut ? (
-          <p className="text-[15px]" style={{ color: "var(--muted)" }}>
-            This one is off tonight. Everything else is on.
-          </p>
-        ) : href ? (
-          <a href={href} target="_blank" rel="noopener" className="kuro-cta">
-            Order now
-            <span aria-hidden="true" className="text-[17px] leading-none">→</span>
-          </a>
-        ) : (
-          <a href={`tel:${ORDER_FALLBACK_TEL}`} className="kuro-cta">
-            Call to order
-          </a>
-        )}
-        {!soldOut && href ? (
-          <p className="kuro-label mt-4" style={{ color: "var(--muted-dim)" }}>
-            {opensThisDish
-              ? `Opens ${item.name} at ${store.name}`
-              : `Opens the ${store.name} menu`}{" "}
-            · prices confirmed at checkout
-          </p>
-        ) : (
-          <p className="kuro-label mt-4" style={{ color: "var(--muted-dim)" }}>
-            Choices are made when you order · prices confirmed at checkout
-          </p>
-        )}
-      </div>
     </div>
   );
 }

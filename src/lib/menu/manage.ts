@@ -2,7 +2,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requestMeta } from "@/lib/auth/request";
-import { STAFF_ROLES, requireRole } from "@/lib/auth/dal";
+import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { parseDollarsToCents } from "@/lib/money";
 import { STORES, type StoreSlug } from "@/lib/stores";
 import { stockStateFor, type StockMode } from "./stock";
@@ -123,7 +123,7 @@ export async function setPrice(
   dollars: string,
   store: StoreSlug | null = null,
 ): Promise<ManageResult> {
-  const user = await requireRole(STAFF_ROLES);
+  const user = await requireRole(BACK_OFFICE_ROLES);
 
   const trimmed = dollars.trim();
   let newPriceCents: number | null = null;
@@ -216,7 +216,7 @@ export async function setPrice(
 
 /** Marks something off, or back on. */
 export async function setStock(itemId: string, mode: StockMode): Promise<ManageResult> {
-  const user = await requireRole(STAFF_ROLES);
+  const user = await requireRole(BACK_OFFICE_ROLES);
   const meta = await requestMeta();
 
   const item = await prisma.menuItem.findUnique({
@@ -276,7 +276,7 @@ const MIN_DESCRIPTION = 10;
  * with what everybody can see.
  */
 export async function setDescription(itemId: string, text: string): Promise<ManageResult> {
-  const user = await requireRole(STAFF_ROLES);
+  const user = await requireRole(BACK_OFFICE_ROLES);
   const meta = await requestMeta();
 
   const next = text.replace(/\s+/g, " ").trim();
@@ -329,7 +329,7 @@ export async function setDescription(itemId: string, text: string): Promise<Mana
  * file does not.
  */
 export async function setPhoto(itemId: string, file: File): Promise<ManageResult> {
-  const user = await requireRole(STAFF_ROLES);
+  const user = await requireRole(BACK_OFFICE_ROLES);
   const meta = await requestMeta();
 
   const item = await prisma.menuItem.findUnique({

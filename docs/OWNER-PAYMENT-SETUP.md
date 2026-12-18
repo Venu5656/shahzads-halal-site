@@ -4,8 +4,9 @@ The ordering website is built. People can browse the menu, pick their sauces and
 fill a basket. The last piece is taking the money, and that part can only be set
 up by you, because it is your business's bank account the money lands in.
 
-This is everything, in order. Nothing here costs money. **Steps 1 and 2 take
-about fifteen minutes and unblock all the work** — the rest can follow later.
+This is everything, in order. Nothing here costs money to set up — Stripe has no
+setup fee and no monthly fee. **Steps 1 and 2 take about fifteen minutes and
+unblock all the work.** The rest can follow later.
 
 ---
 
@@ -43,28 +44,23 @@ This lets them do the technical setup without ever having your password.
 3. Give them the **Developer** role.
 4. Send the invite.
 
-That role lets them set up the technical side and see test payments. It does
-**not** let them move your money or change your bank details.
+That role lets them set up the technical side — the keys the website uses, and
+the refund connection in step 5. It does **not** let them move your money or
+change your bank details.
+
+You remain the administrator. That is the only role that can change the bank
+account or close the business, and it stays with you alone.
 
 ---
 
-## Step 3 — Buy the website address (about 10 minutes, ~$15 a year)
+## Step 3 — The website address
 
-Right now the site has no address of its own. We need one — something like
-**shahzadshalal.com**. One purchase unlocks four things:
+**Already done** — the site is live at **shahzadshalalfoods.com**. Nothing needed
+here. It is listed only so the order of steps still makes sense.
 
-- the website having a real address people can type
-- emails to customers (order receipts, password resets) actually arriving instead
-  of going to spam
-- **Apple Pay** working, which needs a verified address
-- switching Stripe from test mode to real payments
-
-**Buy it in your own name**, the same reasoning as the Stripe account. Any of
-these are fine: Cloudflare, Namecheap, Porkbun, or Vercel (where the site will
-be hosted — buying there means less setup).
-
-Have a couple of spellings in mind in case the first is taken. Shorter is better:
-someone will read it out over the phone at one in the morning.
+One leftover: for **Apple Pay**, Stripe produces a small verification file that
+has to go on the website. It is harmless and meant to be public — just forward it
+when the developer asks.
 
 ---
 
@@ -76,7 +72,8 @@ Stripe's "test mode" with pretend cards.
 In Stripe, click **Activate payments** and have ready:
 
 - **The business's legal name and address** — exactly as it appears on your tax
-  paperwork, not the trading name if they differ.
+  paperwork, not the trading name if they differ. Stripe rejects a name that does
+  not match, and a rejection means doing it again.
 - **EIN** (the business's federal tax number). If the restaurant trades as a sole
   proprietorship you may use a Social Security Number instead — your accountant
   will know which applies.
@@ -86,60 +83,139 @@ In Stripe, click **Activate payments** and have ready:
   the last four of your SSN. Stripe is legally required to verify who owns the
   business; this is normal and applies to every payment processor.
 - **Business bank account** — routing number and account number. This is where
-  your money arrives, usually two days after each payment.
+  your money arrives, usually a couple of days after each payment.
 - **A statement descriptor** — the short name that appears on your customers'
-  card statements. Something like `SHAHZADS HALAL` so nobody rings their bank
-  about a charge they do not recognise.
+  card statements. Something like `SHAHZADS HALAL`, so nobody rings their bank
+  about a charge they do not recognise. A vague descriptor is one of the main
+  causes of customers disputing charges they actually made.
 
 Stripe may ask for a photo of your ID or a document proving the business address.
 That is routine.
 
+**What it costs to run:** 2.9% plus 30¢ on each card payment. No monthly fee, no
+setup fee. On a $20 order that is about 88¢.
+
 ---
 
-## Step 5 — Two questions for your accountant
+## Step 5 — The refund connection (your developer does this)
+
+**Nothing for you to do here.** It is written down so that if you see
+"Webhooks" in your Stripe settings, you know what it is and do not switch it off.
+
+Refunds now happen **from our own website**, not from inside Stripe. Staff press a
+button when something is out of stock; the manager presses the same button for
+anything a customer has asked for. Stripe does the actual money movement in the
+background.
+
+The webhook is the return path. It is Stripe telling our website "that refund
+went through", so the sales figures update themselves. Without it, a refund would
+leave the money gone but our numbers still counting it as a sale.
+
+It also covers you if you ever refund **directly inside Stripe** out of habit —
+the website finds out anyway and corrects its own figures, instead of quietly
+disagreeing with your bank statement.
+
+Your developer sets this up with their own login. If you ever see a setting
+called the webhook **signing secret**, treat it like a password and do not share
+it in a message.
+
+---
+
+## How refunds work, and what they cost you
+
+Worth reading properly, because two of these surprise people.
+
+**Who can refund what**
+
+| | What they can do |
+|---|---|
+| **Staff** (the shop screen) | Cancel an order **only when something is out of stock**, which refunds it in full. They must type their name first. |
+| **Staff** | **Cannot** refund because a customer asked. That gets flagged to the manager instead. |
+| **Manager / you** | Refund any order, in full or in part, from the dashboard. |
+
+Every cancel and every refund records a typed name. There is one shared login per
+shop, so that typed name is the only way to tell who did it — which is why the
+field is compulsory.
+
+**Stripe keeps its fee on a refund.** This is the one that catches people out.
+If you refund a $40 order, the customer gets the whole $40 back, but Stripe does
+**not** return the $1.46 it charged you to process it. A refunded order is not
+cost-neutral — it costs you the original fee. Checked against Stripe's own
+documentation, and it applies to every refund, full or partial.
+
+**The customer does not get their money instantly.** It takes about **5 to 10
+business days** to appear back on their card. That is the card networks, not
+Stripe, and nobody can speed it up. **Staff need to say this out loud**, because
+a customer refunded at 2am who expects the money that night will ring the shop
+the next day.
+
+**Refunds come out of your Stripe balance.** If there is not enough in there —
+quiet week, or a big refund — Stripe takes it from your bank account instead. Not
+a problem, just not a surprise.
+
+**Refund rather than let it become a dispute.** If a customer threatens to call
+their bank, refunding is almost always cheaper. A dispute costs you a fee on top
+of the money, takes weeks, and you can lose it even when you are right.
+
+**Some orders will have no Stripe payment at all.** Once the rewards programme is
+on, a customer with enough points can cover an entire small order, so the total
+comes to $0. Those are real orders, the kitchen sees them normally, and the
+website marks them paid — but no card was charged, so nothing appears in Stripe.
+If an order in your dashboard has no matching Stripe payment, that is why. Money
+is not missing.
+
+---
+
+## Step 6 — Two questions for your accountant
 
 These change what customers are charged, so we would rather ask than guess.
 
 1. **Sales tax.** We are charging **6.625%** on everything except bottled water,
    which we are treating as exempt. Is that right for prepared food sold for
-   pickup in New Brunswick? Specifically: are the sodas and the Snapple taxed,
-   and is New Brunswick inside an Urban Enterprise Zone (which would halve the
-   rate)?
-2. **Tips.** The site does **not** ask for a tip at the moment. If you want it to
-   later, tips collected through the website have payroll consequences — how they
-   are recorded, distributed and taxed. Worth a conversation before we add it,
-   not after.
+   pickup? Specifically: are the sodas and the Snapple taxed? *(The Urban
+   Enterprise Zone question is settled — the reduced rate does not apply to
+   prepared food, so the full rate is correct.)*
+2. **The rewards discount and tax.** We take the reward off **before** calculating
+   tax, so a $20 order with $10 off is taxed on $10. That is the normal treatment
+   for a discount the shop itself gives, but it is his call to confirm.
+
+Tips are not collected and there is no tip box on the site. If you want one
+later, say so then — tips taken through a website have payroll consequences worth
+discussing before, not after.
 
 ---
 
-## Step 6 — What your developer needs from you
+## What your developer needs from you
 
-Once steps 1 and 2 are done, they will collect these from the Stripe dashboard
-themselves using their own login. **You do not need to send them anything.**
+Once steps 1 and 2 are done, they collect everything else from the Stripe
+dashboard using their own login. **You do not need to send them anything.**
 
 If for any reason you do send something, send the **publishable** key — it is
-designed to be public. Never send the **secret** key by message or email.
-
-Later, for Apple Pay, Stripe produces a small verification file. That one is
-harmless and meant to be public; just forward it.
+designed to be public. Never send the **secret** key or the **webhook signing
+secret** by message or email.
 
 ---
 
 ## What happens after that
 
-Once the payments are live, here is how an order will work:
+How an order will work once this is live:
 
 1. A customer picks their food and pays on the website. Money is taken then —
    there is no paying at the counter.
-2. The order appears on a screen in the shop with a loud alert.
-3. Somebody presses **Confirm**, and the ticket prints.
-4. The customer is told their food will be ready about **20 minutes from that
-   confirmation** — so the clock starts when the kitchen sees it, not when the
-   card goes through.
-5. Online ordering stops at **2:40 AM** so the kitchen can finish by three.
+2. The order appears on the shop's screen with a loud alert.
+3. Somebody presses **Accept**. The customer is told their food will be ready
+   about **20 minutes from that moment** — the clock starts when the kitchen sees
+   it, not when the card goes through.
+4. Staff press **Ready**, then **Picked up**. The customer sees each step on the
+   website, and gets an email when it is ready.
+5. If something is sold out, staff cancel the order, type their name, and it
+   refunds automatically. The customer is asked to order again.
+6. If a customer wants money back for any other reason, it appears as a flag on
+   your dashboard for you to decide on.
+7. Online ordering stops at **2:40 AM** so the kitchen can finish by three.
 
-If something is sold out, a manager can switch it off on the website in one tap,
-and nobody can order it until it is switched back on.
+A manager can still switch a sold-out dish off the website in one tap, and nobody
+can order it until it is switched back on.
 
 ---
 
@@ -149,10 +225,11 @@ and nobody can order it until it is switched back on.
 |---|------|-----|----------|-----------|
 | 1 | Create Stripe account | Owner | 10 min | **Yes — blocks all payment work** |
 | 2 | Invite developer as Developer | Owner | 2 min | **Yes** |
-| 3 | Buy the domain | Owner | 10 min | Blocks Apple Pay, real emails, going live |
-| 4 | Activate payments (EIN, bank, ID) | Owner | 20 min | Blocks the first real payment only |
-| 5 | Tax and tip questions | Accountant | — | Blocks going live |
-| 6 | Apple Pay verification file | Owner → developer | 5 min | Blocks Apple Pay only |
+| 3 | Website address | — | — | **Done** |
+| 4 | Activate payments (legal name, EIN, bank, ID) | Owner | 20 min | Blocks the first real payment only |
+| 5 | Refund connection | Developer | — | Nothing needed from you |
+| 6 | Tax questions | Accountant | — | Blocks going live |
+| 7 | Apple Pay verification file | Owner → developer | 5 min | Blocks Apple Pay only |
 
-Questions about any of this: ask the developer before guessing. Getting a tax
-rate or a bank detail wrong is much more annoying to fix after money has moved.
+Questions about any of this: ask before guessing. Getting a tax rate or a bank
+detail wrong is much more annoying to fix after money has moved.

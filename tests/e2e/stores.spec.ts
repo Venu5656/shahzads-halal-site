@@ -33,16 +33,39 @@ async function chooseShop(page: Page, name: string) {
   await expect(page.locator("header details summary")).toContainText(name);
 }
 
-/** The dish page's own order link, not the header's. */
+/**
+ * The dish page's own delivery link, not the header's.
+ *
+ * It reads "Switch to delivery" for a collection customer and "Order now"
+ * for somebody who chose delivery, but it is the same href either way — the
+ * thing these tests care about, since it carries the shop and the dish.
+ */
 function dishOrderLink(page: Page) {
-  return page.locator("main").getByRole("link", { name: /^Order now/ });
+  return page
+    .locator("main")
+    .getByRole("link", { name: /Switch to delivery|^Order now/ })
+    .first();
+}
+
+/** The opening panel asks two things. Answer both. */
+async function answerPrompt(page: Page, shop: string, mode: "collect" | "deliver" = "collect") {
+  const card = page.getByRole("dialog");
+  await card.getByRole("radio", { name: new RegExp(shop) }).check();
+  await card
+    .getByRole("button", { name: mode === "collect" ? /collect it/ : /Deliver it/ })
+    .click();
+}
+
+/** Wave the panel away without answering. */
+async function dismissPrompt(page: Page) {
+  await page.getByRole("button", { name: /Just let me look at the menu/ }).click();
 }
 
 test("starts somebody who has not chosen at one shop rather than nowhere", async ({ page }) => {
   // Waved the question away rather than answering it: they are on the default
   // shop and everything still has to work.
   await asFirstVisit(page);
-  await page.getByRole("button", { name: /Not now/ }).click();
+  await dismissPrompt(page);
 
   await page.goto("/menu/chicken-over-rice");
   await expect(page.locator("header details summary")).toContainText(NB.name);
@@ -76,7 +99,7 @@ test("asks a first-time visitor which shop, and says why", async ({ page }) => {
 
 test("answering it sets the shop and does not ask again", async ({ page }) => {
   await asFirstVisit(page);
-  await page.getByRole("dialog").getByRole("button", { name: new RegExp(PATERSON.name) }).click();
+  await answerPrompt(page, PATERSON.name);
 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.locator("header details summary")).toContainText(PATERSON.name);
@@ -91,7 +114,7 @@ test("answering it sets the shop and does not ask again", async ({ page }) => {
 
 test("waving it away does not put a choice in their mouth", async ({ page }) => {
   await asFirstVisit(page);
-  await page.getByRole("button", { name: /Not now/ }).click();
+  await dismissPrompt(page);
 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   // Still asked no more, still on the default — but the picker must not imply
@@ -133,7 +156,6 @@ test("opens the dish itself, under that shop's own id for it", async ({ page }) 
 
   const href = await dishOrderLink(page).getAttribute("href");
   expect(new URL(href!).searchParams.get("itemId")).toBe(expected);
-  await expect(page.locator("main")).toContainText(`at ${PATERSON.name}`);
 });
 
 test("remembers the shop as the customer moves around", async ({ page }) => {
@@ -161,7 +183,9 @@ test("says so plainly when it can only open that shop's menu", async ({ page }) 
   await page.goto("/menu/salad-platter");
   const href = await dishOrderLink(page).getAttribute("href");
   expect(new URL(href!).searchParams.has("itemId")).toBe(false);
-  await expect(page.locator("main")).toContainText(`Opens the ${NB.name} menu`);
+  // The page used to say "Opens the New Brunswick menu" under the button.
+  // There is no such promise to keep now: collection is taken here, and the
+  // delivery link is an aside rather than the thing being offered.
 });
 
 test("never drops a delivery customer into pickup mode", async ({ page }) => {
@@ -170,4 +194,28 @@ test("never drops a delivery customer into pickup mode", async ({ page }) => {
   await page.goto("/menu/chicken-over-rice");
   const href = await dishOrderLink(page).getAttribute("href");
   expect(new URL(href!).searchParams.has("pickup")).toBe(false);
+});
+
+test("answering 'deliver it' hands the customer straight over", async ({ page }) => {
+  /*
+   * The panel's second question is not a mode this site then renders itself
+   * in — it is a departure. We do not deliver; that shop's own ordering page
+   * does, and there is no basket we could hand it, so the tap leaves.
+   *
+   * The request is intercepted rather than followed: the assertion is about
+   * where we send somebody, and these tests should not depend on a third
+   * party being up.
+   */
+  let handedTo: string | null = null;
+  await page.route(/order\.online/, async (route) => {
+    handedTo = route.request().url();
+    await route.abort();
+  });
+
+  await asFirstVisit(page);
+  await answerPrompt(page, PATERSON.name, "deliver");
+
+  await expect(() => expect(handedTo).not.toBeNull()).toPass({ timeout: 10_000 });
+  expect(handedTo!).toContain(PATERSON.doordashStoreId);
+  expect(handedTo!).not.toContain(NB.doordashStoreId);
 });

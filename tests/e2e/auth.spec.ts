@@ -112,7 +112,16 @@ async function askForVerificationLink(page: Page, account: Account) {
 }
 
 async function logIn(page: Page, identifier: string, password = PASSWORD, next?: string) {
-  await page.goto(next ? `/login?next=${encodeURIComponent(next)}` : "/login");
+  /*
+   * ?password=1, because the login page leads with the emailed code now.
+   *
+   * Almost every account on this site is made at the checkout and never has
+   * a password; the password form is the shop's door, and it is one tap
+   * behind "Shop login?". These tests are about that door.
+   */
+  await page.goto(
+    next ? `/login?password=1&next=${encodeURIComponent(next)}` : "/login?password=1",
+  );
   await page.getByLabel("Email or mobile number").fill(identifier);
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Log in", exact: true }).click();
@@ -252,7 +261,9 @@ test("resets a forgotten password from an emailed link", async ({ page }) => {
   await createAccount("Layla", acc, { role: "OWNER" });
   const before = await countFor(acc.email, "reset");
 
-  await page.goto("/login");
+  // "Forgotten your password?" sits under the password form, which is the
+  // shop's door rather than the one customers use.
+  await page.goto("/login?password=1");
   await page.getByRole("link", { name: "Forgotten your password?" }).click();
   await expect(page).toHaveURL(/\/forgot-password/);
   await page.getByLabel("Email").fill(acc.email);

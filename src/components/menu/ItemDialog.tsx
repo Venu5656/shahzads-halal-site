@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { formatCents } from "@/lib/money";
-import { startingPriceCents, type PricedItem } from "@/lib/menu/pricing";
+import { hasPriceRange, startingPriceCents, type PricedItem } from "@/lib/menu/pricing";
 import { cutoutShadow } from "@/lib/menu/images";
 
 /**
@@ -68,7 +68,14 @@ export function ItemDialog({
               </h2>
               <p className="mt-2 text-[16px] leading-relaxed text-muted">{item.description}</p>
               {from !== null ? (
-                <p className="mt-3 text-[20px] font-bold text-gold">{formatCents(from)}</p>
+                <p className="mt-3 text-[20px] font-bold text-gold">
+                  {/* The only price on this dialog. ItemDetail used to print a
+                      second one directly underneath. */}
+                  {hasPriceRange(item) ? (
+                    <span className="text-[13px] font-medium text-muted">from </span>
+                  ) : null}
+                  {formatCents(from)}
+                </p>
               ) : null}
             </header>
             {children}

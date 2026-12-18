@@ -198,3 +198,100 @@ export function fmtDuration(decimalHours: number): string {
   const m = Math.round((decimalHours - h) * 60);
   return h ? `${h}h ${m}m` : `${m} min`;
 }
+
+// --------------------------------------------------------------- service day
+
+/** A calendar date in the shop's timezone, plus the weekday it falls on. */
+export type NyDate = { year: number; month: number; day: number; weekday: number };
+
+/**
+ * The calendar date and wall clock in New Brunswick, regardless of server
+ * locale or where the code happens to be running.
+ */
+export function nyParts(date: Date = new Date()): NyDate & WallClock {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: STORE_TIME_ZONE,
+      hour12: false,
+      weekday: "short",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(date)
+      .map((p) => [p.type, p.value]),
+  ) as Record<string, string>;
+
+  return {
+    year: Number(parts.year),
+    month: Number(parts.month),
+    day: Number(parts.day),
+    weekday: SHORT_DAYS.indexOf(parts.weekday ?? ""),
+    d: SHORT_DAYS.indexOf(parts.weekday ?? ""),
+    h: Number(parts.hour) % 24,
+    m: Number(parts.minute),
+    s: Number(parts.second),
+  };
+}
+
+/**
+ * Which trading day an instant belongs to.
+ *
+ * **Every number in this system that is "per day" must come from here.**
+ *
+ * The kitchen shuts at 3 AM, so the night of Friday the 12th runs until
+ * 03:00 on Saturday the 13th. An order at 01:30 on the Saturday was taken on
+ * Friday's shift, by Friday's staff, and belongs in Friday's takings. Counting
+ * it as Saturday would split one night's trade across two rows on every sales
+ * report and make the late-night rush — the busiest part of the night — look
+ * like two quiet mornings.
+ *
+ * Returned as `YYYY-MM-DD`: a calendar label in the shop's own timezone, not an
+ * instant. There is no such thing as "the same moment" for a trading day.
+ */
+export function serviceDayOf(date: Date = new Date()): string {
+  const p = nyParts(date);
+  const t = p.h + p.m / 60;
+
+  // Yesterday's closing hour expressed on today's clock: a close of 27 is 3 AM.
+  const yesterdayTail = hoursFor(p.weekday + 6)[1] - 24;
+
+  if (t < yesterdayTail) {
+    // Still last night's shift. Step back one calendar day, letting Date do the
+    // month and year arithmetic so the 1st of March behaves.
+    const prev = new Date(Date.UTC(p.year, p.month - 1, p.day));
+    prev.setUTCDate(prev.getUTCDate() - 1);
+    return prev.toISOString().slice(0, 10);
+  }
+
+  return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
+}
+
+/**
+ * The same answer as a `Date`, for Prisma's `@db.Date` columns.
+ *
+ * Built at UTC midnight on purpose. A date-only column has no timezone, and
+ * constructing it in local time is how a trading day ends up recorded as the
+ * day before on a server running west of the shop.
+ */
+export function serviceDayDate(date: Date = new Date()): Date {
+  return new Date(`${serviceDayOf(date)}T00:00:00.000Z`);
+}
+
+/**
+ * "4:54 PM" in the shop's own timezone, wherever the server happens to be.
+ *
+ * Lives here rather than beside the component that first needed it: an
+ * email sent from the server needs the same answer, and a server module
+ * reaching into a React component file to get it is the wrong direction.
+ */
+export function atShopClock(date: Date): string {
+  return date.toLocaleTimeString("en-US", {
+    timeZone: STORE_TIME_ZONE,
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}

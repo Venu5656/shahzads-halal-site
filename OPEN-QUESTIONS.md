@@ -4,6 +4,18 @@ Business facts I must not invent. Everything here is currently a placeholder in
 code, marked with a comment pointing back at this file. Nothing can be sold to a
 real customer until the items marked **BLOCKER** are answered.
 
+## Scope 2 — our own ordering, loyalty and dashboards
+
+The owner's answers are in and the rules are settled. The loyalty and refund
+rules are in [`docs/LOYALTY-RULES.md`](docs/LOYALTY-RULES.md) — the source of
+truth for the rule engine. The plan is in
+[`docs/ORDERING-BUILD-SPEC.md`](docs/ORDERING-BUILD-SPEC.md), and the record of
+who decided what is in
+[`docs/MEETING-DECISIONS.md`](docs/MEETING-DECISIONS.md).
+
+**Stripe is the only account still gating launch.** SMS is deferred entirely,
+which took the only slow item off the critical path.
+
 ## Blockers for launch
 
 | # | Question | Where the placeholder lives | Needed by |
@@ -13,7 +25,7 @@ real customer until the items marked **BLOCKER** are answered.
 | 3 | ~~Who is legally taking the payments~~ — **answered**: the business owner is the Stripe account holder. The account must still be opened in the business entity's name with its EIN and bank details. | Phase 4 | Done |
 | 4 | **Stripe account** — the owner creates it and adds the developer as a team member. Test keys unblock all of phase 4; the business entity, EIN and bank account are only needed before the first real charge. | `.env.example` → `STRIPE_*` | Phase 4 |
 | 4b | ~~PayPal~~ — **decided: not offered.** Stripe's PayPal payment method is unavailable to US-based merchants ([Stripe's own list](https://support.stripe.com/questions/paypal-payment-method-availability) is the EU except Hungary, Liechtenstein, Norway, the UK and Switzerland). Doing it separately would mean a second merchant account, a second webhook, a second refund path and monthly reconciliation across two places. Card, Apple Pay and Google Pay cover it. | `PaymentMethod` enum keeps a `PAYPAL` value so the decision is reversible without a migration | Done |
-| 5 | **Twilio account + A2P 10DLC registration**, if you want order-ready texts or a verified phone number later. Approval takes days to weeks. Not needed for accounts any more — email verification replaced it. | `.env.example` → `TWILIO_*` | Phase 4-6 |
+| 5 | **DEFERRED — the owner has put SMS on hold**, promotions included. Order-ready notices go by email plus the in-app status page. The consent already collected keeps accruing harmlessly and nothing is lost by waiting. When it resumes: **Twilio account + A2P 10DLC registration** — the one blocker on texting, and only the owner can clear it: it asks for the legal business name, the EIN and an authorised representative. Approval takes one to three weeks and the consent the site is already collecting sits waiting for it. Steps, costs and the exact details to have ready are in [`docs/OWNER-SMS-SETUP.md`](docs/OWNER-SMS-SETUP.md). **First question to settle: does the business have an EIN?** With one, it is a Low-Volume Standard brand (~$19 once, ~$3/month); without one, the Sole Proprietor route, which is capped at one number and far slower. | `.env.example` → `TWILIO_*` | Before any text sends |
 | 6 | **Printer decision** (see phase 6 options) and whether there is a PC or spare tablet in the store. | No code yet. | Phase 6 |
 | 7 | **Domain name** and who controls the DNS. Needed for Apple Pay domain verification and for the SMS/email sender identity. | `.env.example` → `NEXT_PUBLIC_SITE_URL` | Phase 4 |
 | 8 | **A domain, and email authentication on it.** Verification and reset links need a real sending domain with SPF, DKIM and DMARC records, plus a Resend (or equivalent) account. Until then mail sends from the provider's shared domain in development only, and would land in spam in production. | `.env.example` → `RESEND_API_KEY`, `RECEIPT_FROM_EMAIL` | Before launch |

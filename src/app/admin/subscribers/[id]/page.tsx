@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import "../../../kuro.css";
-import { KuroHeader } from "@/components/kuro/KuroHeader";
-import { STAFF_ROLES, requireRole } from "@/lib/auth/dal";
+import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { person } from "@/lib/subscribers/roster";
 import { STORE_TIME_ZONE } from "@/lib/hours";
 
@@ -37,7 +36,7 @@ const ACTION_WORD: Record<string, string> = {
 };
 
 export default async function SubscriberPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireRole(STAFF_ROLES, "/admin/subscribers");
+  await requireRole(BACK_OFFICE_ROLES, "/admin/subscribers");
   const who = await person((await params).id);
   if (!who) notFound();
 
@@ -59,9 +58,7 @@ export default async function SubscriberPage({ params }: { params: Promise<{ id:
   ];
 
   return (
-    <div style={{ background: "var(--bg)", color: "var(--ink)", minHeight: "100vh" }}>
-      <KuroHeader showStorePicker={false} />
-
+    <>
       <main className="mx-auto max-w-[840px] px-6 pt-8 pb-24 sm:px-10">
         <Link href="/admin/subscribers" className="kuro-label" style={{ color: "var(--muted)" }}>
           ← The list
@@ -135,6 +132,6 @@ export default async function SubscriberPage({ params }: { params: Promise<{ id:
           </p>
         </section>
       </main>
-    </div>
+    </>
   );
 }

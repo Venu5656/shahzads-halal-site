@@ -67,3 +67,43 @@ export async function shouldAskForStore(): Promise<boolean> {
   if (isStoreSlug(jar.get(STORE_COOKIE)?.value)) return false;
   return jar.get(STORE_PROMPT_COOKIE)?.value !== "1";
 }
+
+// ------------------------------------------------------------- order method
+
+/**
+ * Takeout or delivery — the second question.
+ *
+ * A separate cookie from the shop because they are answered together but
+ * changed independently: somebody who picked up last week may want delivery
+ * tonight from the same shop, and a single combined value would make changing
+ * one look like changing both.
+ *
+ * "delivery" does not mean we deliver. It means the customer is handed to this
+ * shop's own DoorDash ordering link, which carries no commission — the whole
+ * argument for sending them there rather than letting them open the app.
+ */
+export const ORDER_MODE_COOKIE = "order_mode";
+
+export type OrderMode = "takeout" | "delivery";
+
+export function isOrderMode(value: string | undefined | null): value is OrderMode {
+  return value === "takeout" || value === "delivery";
+}
+
+/** What they chose, or null if they have not been asked yet. */
+export async function chosenOrderMode(): Promise<OrderMode | null> {
+  const jar = await cookies();
+  const value = jar.get(ORDER_MODE_COOKIE)?.value;
+  return isOrderMode(value) ? value : null;
+}
+
+/**
+ * Whether to put the two questions in front of them.
+ *
+ * Both have to be answered before the prompt stops: a customer who picked a
+ * shop but never said takeout or delivery would otherwise land on a dish page
+ * with no way to know which button it should be showing.
+ */
+export async function shouldAskOrderMode(): Promise<boolean> {
+  return (await chosenOrderMode()) === null;
+}

@@ -13,21 +13,60 @@ test.afterAll(async () => {
 
 // ------------------------------------------------------------- browsing
 
+/**
+ * Brings one dish on screen from whichever section it lives in.
+ *
+ * Retries the typing rather than waiting longer on one attempt. Several of
+ * these tests mutate a dish in the database immediately beforehand, and the
+ * first keystrokes can land while that page is still being re-rendered — at
+ * which point the box holds the query but the list was filtered before it
+ * arrived, and no amount of waiting fixes it.
+ */
+async function findDish(page: Page, name: string) {
+  const card = page
+    .locator("article")
+    .filter({ has: page.getByRole("heading", { name, exact: true }) })
+    .first();
+
+  await expect(async () => {
+    await page.getByPlaceholder("Search").fill(name);
+    await expect(card).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
 
 /**
  * Opens one dish. A phone navigates to the item's page; a desktop opens the
  * dialog. Either way the dish is ready once its ordering link is on screen.
+ *
+ * It searches rather than scrolling. The menu shows one section at a time
+ * since the "All" tab went, so a dish is only on screen if its own section
+ * happens to be open — and search is what replaced "All": it looks at the
+ * whole menu whichever section that is.
  */
 async function openItem(page: Page, name: string) {
   await page.goto("/menu");
+  await findDish(page, name);
   await page
     .locator("article")
     .filter({ has: page.getByRole("heading", { name, exact: true }) })
     .first()
     .getByRole("button")
     .click();
+  /*
+   * Ready when the thing you order with is on screen.
+   *
+   * That used to be an "Order now" link out to the delivery page. Collection
+   * is taken here now, so for all but a delivery customer it is the basket
+   * button on the dish's own option form — and a dish that is off tonight
+   * has neither, which is also a settled state worth opening.
+   */
   await expect(
-    page.getByRole("link", { name: /^(Order now|Call to order)/ }).first(),
+    page
+      .getByRole("button", { name: /Add to basket/ })
+      .or(page.getByRole("link", { name: /^(Order now|Call to order)/ }))
+      .or(page.getByText(/off tonight/))
+      .first(),
   ).toBeVisible();
 }
 
@@ -35,8 +74,9 @@ test("lists the whole menu, filters by category and searches", async ({ page }) 
   await page.goto("/menu");
 
   const cards = page.locator("article");
-  // Every dish on the printed menu.
-  await expect(cards).toHaveCount(56);
+  // The menu opens on its first section rather than on all fifty-six dishes.
+  await expect(page.getByRole("tab", { selected: true })).toContainText("Signature Platters");
+  await expect(cards).toHaveCount(11);
 
   await page.getByRole("tab", { name: /^Gyros/ }).click();
   await expect(cards).toHaveCount(9);
@@ -45,13 +85,13 @@ test("lists the whole menu, filters by category and searches", async ({ page }) 
   // Nine since the Grilled Chicken Sandwich joined.
   await expect(cards).toHaveCount(9);
 
-  // The salad platter is one dish whose meat is a choice, not ten dishes.
-  await page.getByRole("tab", { name: /^Salad Platters/ }).click();
-  await expect(cards).toHaveCount(1);
+  // The salad platter is one dish whose meat is a choice, and it sits with
+  // the platters now rather than in a section of its own.
+  await page.getByRole("tab", { name: /^Signature Platters/ }).click();
+  await expect(cards).toHaveCount(11);
 
-  await page.getByRole("tab", { name: /^All/ }).click();
-  await expect(cards).toHaveCount(56);
-
+  // There is no "All" tab any more, and search is what replaced it: it
+  // looks at the whole menu whichever section happens to be open.
   await page.getByPlaceholder("Search").fill("chapli");
   // Chicken, Beef and Mix chapli — as platters and as gyros.
   await expect(cards).toHaveCount(6);
@@ -63,12 +103,14 @@ test("lists the whole menu, filters by category and searches", async ({ page }) 
 test("shows the real prices, and marks the ones that vary", async ({ page }) => {
   await page.goto("/menu");
 
+  await findDish(page, "Wings");
   const wings = page
     .locator("article")
     .filter({ has: page.getByRole("heading", { name: "Wings", exact: true }) });
   await expect(wings).toContainText("from");
   await expect(wings).toContainText("$9.99");
 
+  await findDish(page, "Lamb & Chicken Mix");
   const platter = page
     .locator("article")
     .filter({ has: page.getByRole("heading", { name: "Lamb & Chicken Mix" }) });
@@ -78,13 +120,19 @@ test("shows the real prices, and marks the ones that vary", async ({ page }) => 
 test("sells dips and drinks as their own items", async ({ page }) => {
   await page.goto("/menu");
 
-  await page.getByRole("tab", { name: /^Extra Sauces/ }).click();
-  await expect(page.locator("article")).toHaveCount(6);
+  // The pots of sauce are sides now. Searching finds them wherever they live.
+  await page.getByPlaceholder("Search").fill("tahini");
   await expect(
-    page.locator("article").filter({ has: page.getByRole("heading", { name: "White", exact: true }) }),
+    page.locator("article").filter({ has: page.getByRole("heading", { name: "Tahini", exact: true }) }),
   ).toContainText("$0.75");
+  await page.getByPlaceholder("Search").fill("");
 
-  await page.getByRole("tab", { name: /^Beverages/ }).click();
+  // Waiting on the tab rather than on a count: clearing the search and
+  // choosing a section are two renders, and asserting the count across the
+  // gap between them is how this went flaky once.
+  const drinks = page.getByRole("tab", { name: /^Beverages/ });
+  await drinks.click();
+  await expect(drinks).toHaveAttribute("aria-selected", "true");
   await expect(page.locator("article")).toHaveCount(3);
   await expect(
     page.locator("article").filter({ has: page.getByRole("heading", { name: "Water" }) }),
@@ -122,6 +170,7 @@ test("shows an unpriced item honestly instead of pretending", async ({ page }) =
 
   try {
     await page.goto("/menu");
+    await findDish(page, "Snapple");
     const card = page
       .locator("article")
       .filter({ has: page.getByRole("heading", { name: "Snapple", exact: true }) });
@@ -165,19 +214,33 @@ test("offers sauce on the side where a sauce belongs, and not elsewhere", async 
 test("shows sides and drinks as add-ons under the mains, not as full cards", async ({ page }) => {
   await page.goto("/menu");
 
+  /*
+   * Through the search box, because a main and an add-on are never in the
+   * same section — and the split between them is exactly what this test is
+   * about. "chicken" brings back platters and gyros alongside the tenders
+   * and nuggets from Sides.
+   */
+  await page.getByPlaceholder("Search").fill("chicken");
+
   const mainCard = page
     .locator("article")
-    .filter({ has: page.getByRole("heading", { name: "Lamb & Chicken Mix", exact: true }) });
+    .filter({ has: page.getByRole("heading", { name: "Chicken over Rice", exact: true }) });
   const addOnRow = page
     .locator("article")
-    .filter({ has: page.getByRole("heading", { name: "Waffle Fries", exact: true }) });
+    .filter({ has: page.getByRole("heading", { name: /Chicken (Tenders|Nuggets)/ }) })
+    .first();
 
   // A main gets a full photo box; an add-on gets a thumbnail. Measured rather
   // than asserted on class names, because the sizes are the point.
+  //
+  // Compared with each other rather than against a fixed number of pixels:
+  // a main card is half the screen on a phone since the menu went to two
+  // columns, so its photo is 128px there and 230px on a desktop. What has
+  // to hold at both is that it dwarfs the thumbnail beside it.
   const mainPhoto = await mainCard.locator("img").boundingBox();
   const addOnPhoto = await addOnRow.locator("img").boundingBox();
-  expect(mainPhoto!.height).toBeGreaterThan(150);
   expect(addOnPhoto!.height).toBeLessThan(100);
+  expect(mainPhoto!.height).toBeGreaterThan(addOnPhoto!.height * 1.5);
 
   // And the add-ons sit below everything you actually came in for.
   await expect(page.getByRole("heading", { name: "Add to your order" })).toBeVisible();
@@ -188,8 +251,9 @@ test("shows sides and drinks as add-ons under the mains, not as full cards", asy
   // A row is a good deal shorter than a card — that is the whole point.
   expect(addOnBox!.height).toBeLessThan(mainBox!.height / 2);
 
-  // Filtering to a single add-on section drops the heading, since there is
-  // nothing left for the add-ons to sit under.
+  // A single add-on section drops the heading, since there is nothing left
+  // for the add-ons to sit under.
+  await page.getByPlaceholder("Search").fill("");
   await page.getByRole("tab", { name: /^Sides/ }).click();
   await expect(page.getByRole("heading", { name: "Add to your order" })).toHaveCount(0);
   await expect(
@@ -221,6 +285,7 @@ test("marks a sold-out dish and will not send anyone to order it", async ({ page
 
   try {
     await page.goto("/menu");
+    await findDish(page, "Onion Rings");
     const card = page.locator("article").filter({ hasText: "Onion Rings" });
     await expect(card).toContainText("Sold out");
 
@@ -264,11 +329,18 @@ test("the homepage teaser is the real menu now", async ({ page }) => {
   await page.goto("/menu");
   const card = (name: string) =>
     page.locator("article").filter({ has: page.getByRole("heading", { name, exact: true }) });
-  await expect(card("Falafel on Pita")).toContainText("$8.99");
-  await expect(card("Beef Chapli Kabab")).toContainText("$13.99");
-  await expect(card("Chapli Kabab Mix")).toContainText("$13.99");
-  await expect(card("Double Cheese Burger")).toContainText("$10.99");
-  await expect(card("Baklava")).toContainText("$5.99");
+  // Searched one at a time: these five live in five different sections, and
+  // the menu shows one section at a time now.
+  for (const [name, price] of [
+    ["Falafel on Pita", "$8.99"],
+    ["Beef Chapli Kabab", "$13.99"],
+    ["Chapli Kabab Mix", "$13.99"],
+    ["Double Cheese Burger", "$10.99"],
+    ["Baklava", "$5.99"],
+  ] as const) {
+    await findDish(page, name);
+    await expect(card(name)).toContainText(price);
+  }
   await page.goto("/");
 
 });

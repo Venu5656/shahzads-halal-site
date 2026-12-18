@@ -18,7 +18,7 @@ export type BrowserCategory = { id: string; name: string; slug: string; items: D
  * cutouts these items use only fill about half of a tall photo box — so in a
  * full card they read as stranded rather than appetising.
  */
-const ADD_ON_CATEGORIES = new Set(["sides", "desserts-and-sweets", "beverages", "extra-sauces"]);
+const ADD_ON_CATEGORIES = new Set(["sides", "desserts-and-sweets", "beverages"]);
 
 /**
  * The menu: filter by category, search, and open an item to configure it.
@@ -31,13 +31,34 @@ const ADD_ON_CATEGORIES = new Set(["sides", "desserts-and-sweets", "beverages", 
 export function MenuBrowser({
   categories,
   store,
+  mode,
 }: {
   categories: BrowserCategory[];
   /** The shop the customer chose, read on the server so the order links are right in the markup. */
   store: Store;
+  /**
+   * Collecting or having it delivered, read on the server. It has to be
+   * handed down rather than read here: this is a client component, the cookie
+   * is httpOnly, and a dialog that decided after hydration would flash the
+   * wrong buttons at somebody who is already tapping.
+   */
+  mode: "takeout" | "delivery" | null;
 }) {
   const router = useRouter();
-  const [activeCategory, setActiveCategory] = useState<string>("all");
+  /*
+   * One section at a time, and no "All".
+   *
+   * "All" put fifty-six dishes on one page and a tenth pill in a bar that
+   * already wrapped to four rows on a phone. Nobody reads a menu that way;
+   * they come for a platter or they come for a gyro. The first section is
+   * where the menu opens, which is the one the shop is known for.
+   *
+   * Search is the thing "All" was really being used for, so searching now
+   * ignores the section entirely — see `results`.
+   */
+  const [activeCategory, setActiveCategory] = useState<string>(
+    () => categories[0]?.slug ?? "",
+  );
   const [query, setQuery] = useState("");
   const [openItem, setOpenItem] = useState<DetailItem | null>(null);
 
@@ -48,15 +69,20 @@ export function MenuBrowser({
 
   const results = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return allItems.filter(({ item, category }) => {
-      if (activeCategory !== "all" && category.slug !== activeCategory) return false;
-      if (!needle) return true;
-      return (
-        item.name.toLowerCase().includes(needle) ||
-        item.description.toLowerCase().includes(needle) ||
-        category.name.toLowerCase().includes(needle)
+
+    // A search looks at the whole menu. Scoping it to the open section would
+    // mean typing "falafel" while Gyros is showing and being told there is
+    // no falafel, which there is — in three other sections.
+    if (needle) {
+      return allItems.filter(
+        ({ item, category }) =>
+          item.name.toLowerCase().includes(needle) ||
+          item.description.toLowerCase().includes(needle) ||
+          category.name.toLowerCase().includes(needle),
       );
-    });
+    }
+
+    return allItems.filter(({ category }) => category.slug === activeCategory);
   }, [allItems, activeCategory, query]);
 
   // Mains keep their place in menu order; the add-ons fall to the bottom of
@@ -105,12 +131,6 @@ export function MenuBrowser({
         </label>
 
         <div className="flex flex-wrap gap-2" role="tablist" aria-label="Menu categories">
-          <Tab
-            active={activeCategory === "all"}
-            onClick={() => setActiveCategory("all")}
-            label="All"
-            count={allItems.length}
-          />
           {categories.map((category) => (
             <Tab
               key={category.id}
@@ -129,8 +149,15 @@ export function MenuBrowser({
         </p>
       ) : (
         <div className="flex flex-col gap-14">
+          {/* Two across on a phone.
+           *
+           * One card per row meant roughly ten thousand pixels of scroll to
+           * reach the sides, and a menu you have to scroll that far through
+           * is one people give up on, ordering the same thing as last time.
+           * Two columns halves it; the card shrinks its type and padding to
+           * suit rather than being squeezed into the space. */}
           {mains.length ? (
-            <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
               {mains.map(({ item, category }) => (
                 <li key={item.id}>
                   <ItemCard
@@ -169,7 +196,7 @@ export function MenuBrowser({
 
       <ItemDialog item={openItem} onClose={() => setOpenItem(null)}>
         {openItem ? (
-          <ItemDetail item={openItem} store={store} />
+          <ItemDetail item={openItem} store={store} mode={mode} />
         ) : null}
       </ItemDialog>
     </>
@@ -248,40 +275,40 @@ function ItemCard({
           alt=""
           loading="lazy"
           className={[
-            "size-full object-contain p-4 transition-transform duration-700",
+            "size-full object-contain p-2.5 transition-transform duration-700 sm:p-4",
             cutoutShadow(item.imagePath, "md"),
             soldOut ? "grayscale" : "group-hover:scale-105",
           ].join(" ")}
         />
         <div className="absolute top-3 left-3 flex gap-1.5">
           {soldOut ? (
-            <span className="rounded-full bg-ink/85 px-3 py-1.5 text-[11px] font-black tracking-[0.08em] uppercase text-brand-2 backdrop-blur-sm">
+            <span className="rounded-full bg-ink/85 px-2.5 py-1 text-[9.5px] font-black tracking-[0.06em] uppercase text-brand-2 backdrop-blur-sm sm:px-3 sm:py-1.5 sm:text-[11px]">
               Sold out
             </span>
           ) : null}
           {!soldOut && item.badge ? (
-            <span className="rounded-full bg-gold px-3 py-1.5 text-[11px] font-black tracking-[0.08em] uppercase text-ink">
+            <span className="rounded-full bg-gold px-2.5 py-1 text-[9.5px] font-black tracking-[0.06em] uppercase text-ink sm:px-3 sm:py-1.5 sm:text-[11px]">
               {item.badge}
             </span>
           ) : null}
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col p-5">
+      <div className="flex flex-1 flex-col p-3.5 sm:p-5">
         {/* The printed menu names a gyro just "Chicken", so the section it
             came from has to travel with the name. */}
-        <p className="mb-1 text-[12px] font-bold tracking-[0.16em] uppercase text-gold">
+        <p className="mb-1 text-[10px] font-bold tracking-[0.14em] uppercase text-gold sm:text-[12px] sm:tracking-[0.16em]">
           {categoryName}
         </p>
-        <h3 className="font-display text-[27px] leading-none">
+        <h3 className="font-display text-[19px] leading-[1.05] sm:text-[27px] sm:leading-none">
           {item.name}
         </h3>
-        <p className="mt-2 mb-4 line-clamp-2 flex-1 text-[15px] leading-snug text-muted">
+        <p className="mt-1.5 mb-3 line-clamp-2 flex-1 text-[12.5px] leading-snug text-muted sm:mt-2 sm:mb-4 sm:text-[15px]">
           {item.description}
         </p>
 
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-[18px] font-bold">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[15px] font-bold sm:text-[18px]">
             <Price item={item} />
           </span>
 
@@ -289,7 +316,7 @@ function ItemCard({
             type="button"
             onClick={onOpen}
             disabled={soldOut || from === null}
-            className="rounded-full bg-brand px-5 py-2.5 text-[15px] font-bold text-white transition-[transform,background-color] duration-300 hover:scale-[1.03] disabled:cursor-not-allowed disabled:bg-cream/10 disabled:text-muted"
+            className="rounded-full bg-brand px-3.5 py-2 text-[13px] font-bold text-white transition-[transform,background-color] duration-300 hover:scale-[1.03] disabled:cursor-not-allowed disabled:bg-cream/10 disabled:text-muted sm:px-5 sm:py-2.5 sm:text-[15px]"
           >
             <span className="absolute inset-0" aria-hidden="true" />
             {soldOut ? "Sold out" : from === null ? "Ask in store" : "Add"}

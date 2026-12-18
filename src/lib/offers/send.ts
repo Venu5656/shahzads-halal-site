@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { STAFF_ROLES, requireRole } from "@/lib/auth/dal";
+import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { absoluteUrl, sendMail } from "@/lib/email/mailer";
 import { marketingEmail } from "@/lib/email/templates";
 import { unsubscribeUrl } from "@/lib/email/unsubscribe";
@@ -52,7 +52,7 @@ export type StartResult =
  * not, and the long part can be interrupted as often as it likes.
  */
 export async function startSend(input: OfferInput): Promise<StartResult> {
-  const user = await requireRole(STAFF_ROLES);
+  const user = await requireRole(BACK_OFFICE_ROLES);
 
   const recipients = await prisma.subscriber.findMany({
     where: sendableWhere("EMAIL"),
@@ -177,7 +177,7 @@ export async function unfinishedOffers(): Promise<string[]> {
 
 /** One offer to himself, to see what it looks like before four hundred people do. */
 export async function sendTest(input: OfferInput, to: string): Promise<boolean> {
-  await requireRole(STAFF_ROLES);
+  await requireRole(BACK_OFFICE_ROLES);
   const result = await sendMail(
     marketingEmail({
       to,
