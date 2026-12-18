@@ -1,9 +1,20 @@
 /**
- * Opening hours for the store, in America/New_York.
+ * Opening hours, in America/New_York.
+ *
+ * **One table for all three shops, confirmed with the owner.** They keep the
+ * same hours, so this is shared by design rather than by omission — worth
+ * saying because everything else about a shop (its prices, its stock, its
+ * pause switch) is per shop, and the next person to read this will wonder.
+ * If one shop ever differs, these move into StoreSettings and the owner
+ * needs somewhere to edit them; do not hard-code a second table here.
  *
  * Hours are expressed as decimal hours past midnight of the *service day*, so
  * a close time of 27 means 3 AM the following calendar day. This is the same
  * representation the original static homepage used.
+ *
+ * These times came from that homepage and have not been re-checked against
+ * the shop door. Holidays are not modelled at all: on a day the shops are
+ * shut, the site will take orders nobody is there to cook.
  */
 export const HOURS: Readonly<Record<number, readonly [number, number]>> = {
   0: [12, 27], // Sunday
