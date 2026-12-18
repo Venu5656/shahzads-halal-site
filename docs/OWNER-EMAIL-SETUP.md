@@ -1,20 +1,34 @@
 # Getting the shop's email working
 
-**Status: this is the blocker.** Until it is done, no customer can receive
-anything from the site — and because signing in is done with an emailed
-code, that means no customer can get back into their account at all.
+## Status — most of this is already done
 
-It is first in the queue because the slow part is DNS, which runs on its
-own clock and cannot be hurried. Start it before the Stripe account.
+`shahzadshalalfoods.com` was **verified in Resend on 2026-11-29**, and all
+four DNS records are live and correct:
+
+| Record | Name | Status |
+|---|---|---|
+| DKIM | `resend._domainkey` | present |
+| SPF | `send` | `v=spf1 include:_spf.forge.rmta.net ~all` |
+| MX | `send` | `10 feedback.forge.rmta.net` |
+| DMARC | `_dmarc` | `v=DMARC1; p=none;` |
+
+Trying to add the domain again returns *"the domain has been registered
+already"*, which is Resend refusing a duplicate rather than a fault.
+
+**What is left is one environment variable in production**, step 4 below.
+Until it is set the code falls back to `onboarding@resend.dev` — Resend's
+sandbox address, which only delivers to the Resend account owner's own
+inbox. A verified domain nothing is configured to send from is the same as
+no verified domain, which is why this looked worse than it was.
+
+Steps 1 to 3 and step 5 are kept below as the record of what was done, and
+for whoever sets up the second shop's domain later.
 
 ---
 
-## Why it is broken right now
+## Why it matters
 
-Mail is sent through [Resend](https://resend.com). The site is configured
-with a Resend API key but **no verified sending domain**, so it falls back
-to `onboarding@resend.dev` — Resend's sandbox address, which only delivers
-to the inbox of the Resend account owner. Mail to anybody else is refused.
+Mail is sent through [Resend](https://resend.com).
 
 Seven kinds of mail depend on this:
 
@@ -101,17 +115,22 @@ The mailbox does not need to exist — nothing is received at it. But see
 Then **redeploy**. Environment variables are read at boot; an existing
 deployment will not pick it up.
 
-## Step 5 — Add DMARC
+## Step 5 — Add DMARC — DONE, with one thing missing
 
-Once verified, add one more TXT record. Gmail and Yahoo now require it from
-bulk senders, and without it good mail lands in spam.
+`_dmarc` is already set to `v=DMARC1; p=none;`. That satisfies Gmail and
+Yahoo's requirement, so it is not blocking anything.
+
+It has **no `rua=` address**, which means nobody is receiving the reports.
+Those reports are how you find out that somebody is sending mail as the
+shop, and how you know it is safe to tighten the policy later. Worth
+adding when convenient:
 
 | Type | Name | Value |
 |---|---|---|
-| `TXT` | `_dmarc` | `v=DMARC1; p=none; rua=mailto:<an address you read>` |
+| `TXT` | `_dmarc` | `v=DMARC1; p=none; rua=mailto:<an address somebody reads>` |
 
-`p=none` means "watch, do not block" — the right place to start. Tighten it
-to `quarantine` later, once the reports show only your own mail.
+`p=none` means "watch, do not block" — the right place to start. Tighten to
+`quarantine` only once the reports show nothing but your own mail.
 
 ## Step 6 — Prove it works
 
