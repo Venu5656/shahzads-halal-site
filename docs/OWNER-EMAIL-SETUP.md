@@ -22,14 +22,28 @@ Vercel, where the variable was created as **Secret** type — so
 only way to see what the site sends as is to read the Resend logs. The
 local file has since been set to match.
 
-Two small things remain, neither blocking:
+### Replies are read
 
-1. **`hello@` receives nothing.** A customer replying to a receipt writes
-   into a void. Make it an alias forwarding to a mailbox somebody reads.
-2. **DMARC has no `rua=`**, so nobody gets the reports that would show
-   somebody spoofing the shop. Add
-   `v=DMARC1; p=none; rua=mailto:<an address somebody reads>` when
-   convenient.
+`hello@shahzadshalalfoods.com` is not a black hole. The root domain
+carries MX records pointing at `fwd1.porkbun.com` and `fwd2.porkbun.com`
+— Porkbun's forwarding — and mail to it lands in **Shahzad's personal
+inbox**. So a customer who hits reply on a receipt reaches a person.
+
+Worth knowing because it is invisible from the code: nothing in this
+repository says where `hello@` goes, and the next person to ask will be
+looking at a `from` address with no mailbox behind it in Resend.
+
+### The one optional thing left
+
+DMARC is `v=DMARC1; p=none;` with no `rua=`, so nobody receives the
+aggregate reports that would reveal somebody sending mail as the shop.
+
+This is a fair place to stop. The reports are daily XML, meant for a
+machine, and pointing them at the owner's personal inbox produces noise
+he will never read and may well mark as spam. If it is ever wanted, send
+them to a free aggregator rather than a person. `p=none` with DKIM
+aligned — which is the case here — already satisfies what Gmail and Yahoo
+ask of senders.
 
 The rest of this document is the record of how the domain was set up, and
 the instructions for whoever sets up a sending domain for the second
