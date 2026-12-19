@@ -85,7 +85,12 @@ export default async function HomePage() {
       <KuroHeader />
 
       <main>
-        <StoreHero closesLabel={closesLabel} statusLabel={statusLabel} isOpen={ordering.canOrder} />
+        <StoreHero
+          shop={shop}
+          closesLabel={closesLabel}
+          statusLabel={statusLabel}
+          isOpen={ordering.canOrder}
+        />
 
         {plates.length ? <PlateStage plates={plates} /> : null}
 
@@ -112,7 +117,10 @@ export default async function HomePage() {
            it is the one thing here that changes. */
         items={[
           "Halal off the flat-top",
-          "152 Easton Ave",
+          // The chosen shop's street, not New Brunswick's. It scrolls past
+          // directly under a hero that now names the right town, and the two
+          // disagreeing is worse than neither being there.
+          shop.street,
           "Open till 3 am",
           "Six sauces",
           ordering.canOrder ? "Kitchen is live" : "Kitchen is closed",
@@ -122,7 +130,7 @@ export default async function HomePage() {
 
       <footer className="px-6 py-12 sm:px-10">
         <div className="mx-auto flex max-w-[1320px] flex-wrap items-center justify-between gap-6">
-          <p className="kuro-label">Shahzad&rsquo;s Halal Food · New Brunswick</p>
+          <p className="kuro-label">Shahzad&rsquo;s Halal Food · {shop.name}</p>
           <nav className="flex flex-wrap gap-7 text-[14px]" style={{ color: "var(--muted)" }}>
             <Link href="/menu" className="hover:underline">
               Full menu

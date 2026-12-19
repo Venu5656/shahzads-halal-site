@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
+import { prettyPhone } from "@/lib/stores";
 
 /**
  * The logo, which on a phone is also the way around the site.
@@ -28,7 +29,7 @@ const LINKS = [
   { href: "/#deals", label: "Deals" },
 ];
 
-export function LogoMenu() {
+export function LogoMenu({ phone }: { phone: string | null }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -144,14 +145,20 @@ export function LogoMenu() {
             ))}
           </ul>
           <div className="border-t px-5 py-3" style={{ borderColor: "var(--line)" }}>
-            <a
-              href="tel:+18482021430"
-              onClick={() => setOpen(false)}
-              className="block text-[14.5px]"
-              style={{ color: "var(--muted)" }}
-            >
-              (848) 202-1430
-            </a>
+            {/* The chosen shop's number, handed down by the header. This
+                panel is on every page, so leaving New Brunswick's here would
+                contradict the hero two inches below it — and somebody would
+                ring the wrong town from the nav rather than from the page. */}
+            {phone ? (
+              <a
+                href={`tel:${phone}`}
+                onClick={() => setOpen(false)}
+                className="block text-[14.5px]"
+                style={{ color: "var(--muted)" }}
+              >
+                {prettyPhone(phone)}
+              </a>
+            ) : null}
           </div>
         </nav>
       </div>

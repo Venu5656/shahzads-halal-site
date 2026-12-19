@@ -68,7 +68,7 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
             up the nav is on the header already and the logo goes home, which
             is what a logo should do when there is room for both. */}
         <div className="md:hidden">
-          <LogoMenu />
+          <LogoMenu phone={store.phone} />
         </div>
 
         <Link

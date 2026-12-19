@@ -26,7 +26,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Menu · Shahzad's Halal Food",
   description:
-    "Platters over rice, gyros, cheesesteaks, wings and sides — every protein halal, on Easton Ave in New Brunswick. Delivery and pickup.",
+    "Platters over rice, gyros, cheesesteaks, wings and sides — every protein halal. New Brunswick, Sayreville and Paterson. Delivery and pickup.",
 };
 
 export default async function MenuPage() {
@@ -41,7 +41,7 @@ export default async function MenuPage() {
       <main className="wrap pt-10 pb-28 sm:pt-14">
       <div className="mb-9 flex flex-wrap items-end justify-between gap-6">
         <div>
-          <span className="eyebrow">Delivery &amp; pickup · 152 Easton Ave</span>
+          <span className="eyebrow">Delivery &amp; pickup · {store.street}</span>
           <h1 className="mt-3 font-display text-[clamp(48px,9vw,96px)] leading-[0.88]">
             The{" "}
             <em className="font-serif text-[0.8em] font-bold tracking-[-0.03em] text-gold normal-case italic">

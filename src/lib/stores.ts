@@ -56,7 +56,7 @@ export const STORES: readonly Store[] = [
     street: "993 U.S. 9",
     city: "Parlin",
     postcode: "NJ 08859",
-    phone: null,
+    phone: "+16095279480",
     doordashStoreId: "2565313",
     orderUrl: "https://order.online/business/1013632/store/shahzad-s-halal-food-us-9-2565313",
   },
@@ -66,7 +66,7 @@ export const STORES: readonly Store[] = [
     street: "293 Grand St",
     city: "Paterson",
     postcode: "NJ 07501",
-    phone: null,
+    phone: "+19733413114",
     doordashStoreId: "36483057",
     orderUrl:
       "https://order.online/business/1013632/store/shahzad-s-halal-food-293-grand-st-36483057",

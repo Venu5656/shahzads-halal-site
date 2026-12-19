@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { HeroVideo } from "./HeroVideo";
+import { prettyPhone, type Store } from "@/lib/stores";
 
 /**
  * The first screen, which is about the shop and not about a dish.
@@ -28,10 +29,21 @@ import { HeroVideo } from "./HeroVideo";
  * shop.
  */
 export function StoreHero({
+  shop,
   closesLabel,
   statusLabel,
   isOpen,
 }: {
+  /**
+   * The shop the customer picked in the header.
+   *
+   * The address and the phone number below used to be New Brunswick's,
+   * written into the page, whichever shop was chosen. Reading about one
+   * town is confusing; being given another town's phone number is worse,
+   * because somebody rings it, and an address somebody drives to is worse
+   * still. Both come from the choice now.
+   */
+  shop: Store;
   closesLabel: string;
   statusLabel: string;
   isOpen: boolean;
@@ -105,13 +117,18 @@ export function StoreHero({
               See tonight&rsquo;s platters
               <span aria-hidden="true" className="text-[17px] leading-none">↓</span>
             </Link>
-            <a
-              href="tel:+18482021430"
-              className="kuro-hero-text text-[15px] font-semibold underline decoration-[rgb(242_236_228_/_0.45)] underline-offset-[6px] transition-colors hover:decoration-[rgb(242_236_228_/_0.95)]"
-              style={{ color: "rgb(242 236 228 / 0.92)" }}
-            >
-              (848) 202-1430
-            </a>
+            {/* Every shop has a number now, but the type still allows none —
+                a shop added later should go quietly without one rather than
+                offer a dead link to ring. */}
+            {shop.phone ? (
+              <a
+                href={`tel:${shop.phone}`}
+                className="kuro-hero-text text-[15px] font-semibold underline decoration-[rgb(242_236_228_/_0.45)] underline-offset-[6px] transition-colors hover:decoration-[rgb(242_236_228_/_0.95)]"
+                style={{ color: "rgb(242 236 228 / 0.92)" }}
+              >
+                {prettyPhone(shop.phone)}
+              </a>
+            ) : null}
           </div>
         </div>
 
@@ -120,7 +137,7 @@ export function StoreHero({
           style={{ borderColor: "var(--line)" }}
         >
           {[
-            ["Where", "152 Easton Ave, New Brunswick"],
+            ["Where", `${shop.street}, ${shop.city}`],
             ["Tonight", closesLabel],
             ["How", "Delivery or pickup · ready in 20 minutes"],
           ].map(([term, value]) => (
