@@ -1,4 +1,5 @@
 import { chooseStore } from "@/lib/store-actions";
+import { ClosingDetails } from "./ClosingDetails";
 import { fullAddress, prettyPhone, STORES, type Store } from "@/lib/stores";
 
 /**
@@ -11,9 +12,12 @@ import { fullAddress, prettyPhone, STORES, type Store } from "@/lib/stores";
  * which is near enough and leaves room to say "Ordering from New Brunswick"
  * in full rather than abbreviating it to a place name and an arrow.
  *
- * Built from <details> and three small forms, so it is a server component and
- * works with no JavaScript. The panel closes by itself when a shop is chosen,
- * because choosing re-renders the page.
+ * Built from <details> and three small forms, so it stays a server component
+ * and works with no JavaScript.
+ *
+ * Closing it when a shop is chosen is the one job that needs a line of
+ * script — see ClosingDetails for why re-rendering does not do it, and why
+ * the no-JavaScript path still ends up closed.
  *
  * When nobody has chosen yet it is the shop this site was written around, and
  * it says "Ordering from" rather than anything that reads like a confirmed
@@ -21,7 +25,7 @@ import { fullAddress, prettyPhone, STORES, type Store } from "@/lib/stores";
  */
 export function StorePicker({ store, chosen }: { store: Store; chosen: boolean }) {
   return (
-    <details className="relative">
+    <ClosingDetails className="relative">
       <summary
         className="flex cursor-pointer list-none items-center gap-1.5 rounded-full border px-3 py-2 text-[12px] whitespace-nowrap [&::-webkit-details-marker]:hidden"
         style={{
@@ -109,6 +113,6 @@ export function StorePicker({ store, chosen }: { store: Store; chosen: boolean }
           })}
         </ul>
       </div>
-    </details>
+    </ClosingDetails>
   );
 }

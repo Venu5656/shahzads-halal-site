@@ -85,8 +85,18 @@ export function StoreHero({
             className="kuro-hero-text mt-10 max-w-[44ch] text-[17px] leading-[1.8]"
             style={{ color: "rgb(242 236 228 / 0.88)" }}
           >
-            A counter on Easton Avenue in New Brunswick, cooking platters over rice,
-            gyros and cheesesteaks to order. Seventeen hours a day, every protein halal.
+            {/* About the business, not about one shop.
+             *
+             * This used to open "A counter on Easton Avenue in New Brunswick",
+             * which is true of one of the three and read as a mistake to
+             * anybody who had just chosen Paterson — they pick their shop in
+             * the header and the first paragraph tells them about a different
+             * town. Naming all three instead answers the question that
+             * actually brought them here, which is whether there is one near
+             * them. */}
+            Platters over rice, gyros and cheesesteaks, cooked to order.
+            Three counters in New Jersey &mdash; New Brunswick, Sayreville and Paterson.
+            Every protein halal, seven days a week.
             Come and get it, or have it brought to you.
           </p>
 
