@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { chosenStore } from "@/lib/store-choice";
+import { fullAddress, prettyPhone } from "@/lib/stores";
 import Link from "next/link";
 import { KuroHeader } from "@/components/kuro/KuroHeader";
 import { confirm } from "@/lib/subscribers/list";
@@ -29,6 +31,7 @@ export default async function ConfirmJoinPage({
 }: {
   searchParams: Promise<{ token?: string }>;
 }) {
+  const shop = await chosenStore();
   const { token } = await searchParams;
   const result = await confirm(token);
 
@@ -87,10 +90,15 @@ export default async function ConfirmJoinPage({
         </div>
 
         <p className="mt-14 text-[14px] leading-relaxed text-muted">
-          Shahzad&rsquo;s Halal Food · 152 Easton Ave, New Brunswick, NJ 08901 ·{" "}
-          <a href="tel:+18482021430" className="text-gold underline-offset-4 hover:underline">
-            (848) 202-1430
-          </a>
+          Shahzad&rsquo;s Halal Food · {fullAddress(shop)}
+          {shop.phone ? (
+            <>
+              {" · "}
+              <a href={`tel:${shop.phone}`} className="text-gold underline-offset-4 hover:underline">
+                {prettyPhone(shop.phone)}
+              </a>
+            </>
+          ) : null}
         </p>
       </main>
     </>

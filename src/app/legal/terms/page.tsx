@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { chosenStore } from "@/lib/store-choice";
+import { prettyPhone } from "@/lib/stores";
 import Link from "next/link";
 import { DraftNotice } from "../DraftNotice";
 
@@ -15,14 +17,15 @@ export const metadata: Metadata = { title: "Terms · Shahzad's Halal Food" };
  * What is left covers what this site actually does: show the menu, say what
  * the prices are, and send you somewhere else to order.
  */
-export default function TermsPage() {
+export default async function TermsPage() {
+  const shop = await chosenStore();
   return (
     <>
       <span className="eyebrow">Legal</span>
       <h1 className="mt-3 mb-8 font-display text-[clamp(44px,8vw,80px)] leading-[0.88] font-black uppercase">
         Terms
       </h1>
-      <DraftNotice />
+      <DraftNotice shop={shop} />
 
       <h2>What this site is</h2>
       <p>
@@ -64,11 +67,19 @@ export default function TermsPage() {
 
       <h2>Allergies</h2>
       <p>
+        {/* The shop the customer is actually ordering from. An allergy
+            question answered by a kitchen forty minutes away is not an
+            answer — this is the one line on the site where the wrong phone
+            number could hurt somebody. */}
         Everything is cooked on one flat-top in a small kitchen, so we cannot promise any
         dish is free of any allergen. If an allergy matters to you, call{" "}
-        <a href="tel:+18482021430" className="text-gold underline-offset-4 hover:underline">
-          (848) 202-1430
-        </a>{" "}
+        {shop.phone ? (
+          <a href={`tel:${shop.phone}`} className="text-gold underline-offset-4 hover:underline">
+            {prettyPhone(shop.phone)}
+          </a>
+        ) : (
+          "the shop"
+        )}{" "}
         and ask before you order.
       </p>
     </>

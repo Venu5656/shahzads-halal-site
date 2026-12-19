@@ -1,10 +1,19 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
+/*
+ * About the business, not about one shop.
+ *
+ * This named New Brunswick, so every tab on the site said New Brunswick to
+ * somebody who had chosen Paterson. It is NOT driven by the shop cookie, on
+ * purpose: a title that changes per visitor is a title a search engine
+ * indexes at random, and the honest answer for a page about three shops is
+ * all three.
+ */
 export const metadata: Metadata = {
-  title: "Shahzad's Halal Food · New Brunswick, NJ",
+  title: "Shahzad's Halal Food · New Brunswick, Sayreville & Paterson",
   description:
-    "Halal platters, gyros and cheesesteaks on Easton Ave, New Brunswick. Open daily until 3 AM.",
+    "Halal platters over rice, gyros and cheesesteaks, cooked to order. Three counters in New Jersey, open daily until 3 AM.",
   icons: { icon: "/img/logo.png" },
 };
 

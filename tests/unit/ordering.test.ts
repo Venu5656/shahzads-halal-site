@@ -4,7 +4,7 @@ import {
   doordashPriceCents,
   orderingReady,
   orderUrl,
-  ORDER_FALLBACK_TEL,
+  orderFallbackTel,
 } from "@/lib/ordering";
 import { DOORDASH_ITEMS } from "@/lib/ordering/doordash-items";
 import { DEFAULT_STORE, STORES, storeBySlug } from "@/lib/stores";
@@ -199,8 +199,21 @@ describe("the table itself", () => {
 });
 
 describe("when the link will not build", () => {
-  it("still offers a number that works", () => {
-    expect(ORDER_FALLBACK_TEL).toBe("+18482021430");
+  /*
+   * The number offered when the link cannot be built is the shop's OWN, not
+   * one shop's for everybody. Somebody in Paterson told to "call to order"
+   * must not be given New Brunswick's counter — that is a forty-minute
+   * drive away and cannot take their order.
+   */
+  it("offers each shop its own number", () => {
+    for (const shop of STORES) {
+      expect(orderFallbackTel(shop)).toBe(shop.phone);
+    }
+  });
+
+  it("falls back to a line somebody answers when a shop has no number yet", () => {
+    const numberless = { ...NB, phone: null };
+    expect(orderFallbackTel(numberless)).toBe("+18482021430");
   });
 
   it("returns null rather than a broken string", () => {

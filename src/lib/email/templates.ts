@@ -1,5 +1,6 @@
 import "server-only";
 import type { Mail } from "./mailer";
+import { allShopsContactLines } from "@/lib/stores";
 
 /**
  * The transactional emails, in the restaurant's voice and colours.
@@ -61,7 +62,7 @@ function shell(options: {
     <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:${BRAND.muted}">Or paste this into your browser:</p>
     <p style="margin:0 0 24px;font-size:13px;line-height:1.6;color:${BRAND.muted};word-break:break-all">${options.url}</p>
     <p style="margin:0;padding-top:20px;border-top:1px solid ${BRAND.line};font-size:13px;line-height:1.6;color:${BRAND.muted}">${escapeHtml(options.footnote)}</p>
-    <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:${BRAND.muted}">152 Easton Ave, New Brunswick, NJ 08901 · (848) 202-1430</p>
+    <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:${BRAND.muted}">${allShopsContactLines().map(escapeHtml).join("<br>")}</p>
   </div>
 </body>
 </html>`;
@@ -91,7 +92,7 @@ export function verificationEmail(options: {
       "If you didn't sign up, you can ignore this — no account will be used.",
       "",
       "Shahzad's Halal Food",
-      "152 Easton Ave, New Brunswick, NJ 08901 · (848) 202-1430",
+      allShopsContactLines().join("\n"),
     ].join("\n"),
     html: shell({
       heading: "Confirm your email",
@@ -180,7 +181,7 @@ export function passwordResetEmail(options: {
       "If it wasn't you, ignore this email. Your password has not changed.",
       "",
       "Shahzad's Halal Food",
-      "152 Easton Ave, New Brunswick, NJ 08901 · (848) 202-1430",
+      allShopsContactLines().join("\n"),
     ].join("\n"),
     html: shell({
       heading: "Reset your password",
@@ -394,7 +395,7 @@ export function marketingEmail(options: {
       options.unsubscribeUrl,
       "",
       "Shahzad's Halal Food",
-      "152 Easton Ave, New Brunswick, NJ 08901 · (848) 202-1430",
+      allShopsContactLines().join("\n"),
     ].join("\n"),
     html: `<!doctype html>
 <html lang="en">
@@ -410,7 +411,7 @@ export function marketingEmail(options: {
       You&rsquo;re getting this because you asked Shahzad&rsquo;s to send you offers.
       <a href="${options.unsubscribeUrl}" style="color:${BRAND.gold}">Unsubscribe in one click</a> — it takes effect straight away.
     </p>
-    <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:${BRAND.muted}">Shahzad's Halal Food, 152 Easton Ave, New Brunswick, NJ 08901 &middot; (848) 202-1430</p>
+    <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:${BRAND.muted}">Shahzad's Halal Food &middot; ${allShopsContactLines().map(escapeHtml).join("<br>")}</p>
   </div>
 </body>
 </html>`,
@@ -460,7 +461,7 @@ export function listConfirmationEmail(options: {
       "If this wasn't you, ignore this email — nothing else will be sent.",
       "",
       "Shahzad's Halal Food",
-      "152 Easton Ave, New Brunswick, NJ 08901 · (848) 202-1430",
+      allShopsContactLines().join("\n"),
     ].join("\n"),
     html: shell({
       heading: "Confirm your email",

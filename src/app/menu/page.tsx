@@ -28,7 +28,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Menu · Shahzad's Halal Food",
   description:
-    "Platters over rice, gyros, cheesesteaks, wings and sides — every protein halal, on Easton Ave in New Brunswick. Delivery and pickup.",
+    "Platters over rice, gyros, cheesesteaks, wings and sides — every protein halal. New Brunswick, Sayreville and Paterson. Delivery and pickup.",
 };
 
 export default async function MenuPage({

@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { chosenStore } from "@/lib/store-choice";
+import { prettyPhone } from "@/lib/stores";
 import Link from "next/link";
 import { DraftNotice } from "../DraftNotice";
 
@@ -13,14 +15,15 @@ export const metadata: Metadata = { title: "Privacy · Shahzad's Halal Food" };
  * own. What is left is short, which is the honest shape of it: an email
  * address, sometimes a phone number, and the record of having been asked.
  */
-export default function PrivacyPage() {
+export default async function PrivacyPage() {
+  const shop = await chosenStore();
   return (
     <>
       <span className="eyebrow">Legal</span>
       <h1 className="mt-3 mb-8 font-display text-[clamp(44px,8vw,80px)] leading-[0.88] font-black uppercase">
         Privacy
       </h1>
-      <DraftNotice />
+      <DraftNotice shop={shop} />
 
       <h2>The short version</h2>
       <p>
@@ -94,10 +97,14 @@ export default function PrivacyPage() {
       <h2>Asking us about it</h2>
       <p>
         Call{" "}
-        <a href="tel:+18482021430" className="text-gold underline-offset-4 hover:underline">
-          (848) 202-1430
-        </a>{" "}
-        or come to the counter at 152 Easton Ave and ask what we hold about you, or ask us to
+        {shop.phone ? (
+          <a href={`tel:${shop.phone}`} className="text-gold underline-offset-4 hover:underline">
+            {prettyPhone(shop.phone)}
+          </a>
+        ) : (
+          "the shop"
+        )}{" "}
+        or come to the counter at {shop.street} and ask what we hold about you, or ask us to
         delete it. See also the{" "}
         <Link href="/legal/terms" className="text-gold underline-offset-4 hover:underline">
           terms

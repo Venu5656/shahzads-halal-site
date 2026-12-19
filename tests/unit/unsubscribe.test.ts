@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { STORES } from "@/lib/stores";
 
 beforeAll(() => {
   process.env.AUTH_SECRET = "test-secret-at-least-thirty-two-characters-long";
@@ -66,11 +67,22 @@ describe("a marketing email", () => {
       unsubscribeUrl: "http://localhost:3000/api/unsubscribe?u=sub_abc123&s=deadbeef",
     });
 
-    // Both parts carry the opt-out and the postal address.
+    /*
+     * Both parts carry the opt-out and a real postal address, which is what
+     * makes a marketing email legal to send in the US.
+     *
+     * EVERY shop, not just the first. An offer goes to the whole list and
+     * cannot know which counter the reader uses, so naming one of the three
+     * tells two thirds of them the wrong thing — and an earlier version of
+     * this footer listed the phone numbers with no street at all, which was
+     * both unhelpful and not compliant.
+     */
     for (const part of [mail.text, mail.html]) {
       expect(part).toContain("/api/unsubscribe");
-      expect(part).toContain("152 Easton Ave");
-      expect(part).toContain("New Brunswick, NJ 08901");
+      for (const shop of STORES) {
+        expect(part).toContain(shop.street);
+        expect(part).toContain(shop.postcode);
+      }
     }
     expect(mail.headers?.["List-Unsubscribe"]).toBeTruthy();
     expect(mail.tag).toBe("marketing");
