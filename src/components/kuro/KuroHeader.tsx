@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { orderUrl, ORDER_FALLBACK_TEL } from "@/lib/ordering";
+import { orderUrl, orderFallbackTel } from "@/lib/ordering";
 import { chosenStore, hasChosenStore } from "@/lib/store-choice";
 import { LogoMenu } from "./LogoMenu";
 import { StorePicker } from "./StorePicker";
@@ -53,7 +53,7 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
     /* The link would not build. A button that goes nowhere is worse than a
        phone number that works, so this falls back rather than pretending. */
     <a
-      href={`tel:${ORDER_FALLBACK_TEL}`}
+      href={`tel:${orderFallbackTel(store)}`}
       className="kuro-cta !px-4 !py-2.5 !text-[13px] whitespace-nowrap sm:!px-6 sm:!py-3 sm:!text-[14px] md:order-4"
     >
       Call to order

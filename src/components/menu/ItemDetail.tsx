@@ -1,6 +1,6 @@
 import { formatCents } from "@/lib/money";
 import { isSoldOut, startingPriceCents, type PricedItem } from "@/lib/menu/pricing";
-import { deepLinksToDish, orderUrl, ORDER_FALLBACK_TEL } from "@/lib/ordering";
+import { deepLinksToDish, orderUrl, orderFallbackTel } from "@/lib/ordering";
 import type { Store } from "@/lib/stores";
 
 export type DetailItem = PricedItem & {
@@ -96,7 +96,7 @@ export function ItemDetail({ item, store }: { item: DetailItem; store: Store }) 
             <span aria-hidden="true" className="text-[17px] leading-none">→</span>
           </a>
         ) : (
-          <a href={`tel:${ORDER_FALLBACK_TEL}`} className="kuro-cta">
+          <a href={`tel:${orderFallbackTel(store)}`} className="kuro-cta">
             Call to order
           </a>
         )}

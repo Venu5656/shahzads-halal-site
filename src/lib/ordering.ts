@@ -113,9 +113,16 @@ export function doordashPriceCents(dish: string, store: Store | StoreSlug): numb
 /**
  * Where to send someone when the link will not build.
  *
- * New Brunswick's number, because it is the one shop whose number is
- * confirmed — DoorDash lists one number for both of the others, which cannot
- * be right for both. This is reached only when a store's link fails to parse,
- * which would be a mistake in this repo rather than anything a customer did.
+ * The shop's own number. It used to be New Brunswick's for everybody,
+ * because at the time that was the only confirmed line — DoorDash listed one
+ * number for both of the others, which could not be right for both. The
+ * owner has since given us all three, so "call to order" now rings the
+ * counter the customer is actually ordering from.
+ *
+ * New Brunswick remains the last resort, for a shop added to stores.ts
+ * later with no number yet: a dead tel: link is worse than the wrong shop,
+ * because at least somebody answers.
  */
-export const ORDER_FALLBACK_TEL = "+18482021430";
+export function orderFallbackTel(store: Store): string {
+  return store.phone ?? "+18482021430";
+}

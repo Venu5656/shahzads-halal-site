@@ -95,6 +95,38 @@ export function fullAddress(store: Store): string {
   return `${store.street}, ${store.city}, ${store.postcode}`;
 }
 
+/**
+ * One shop's address and number, as a single line.
+ *
+ * This line was written out by hand in about ten places — the hero, two
+ * legal pages, the unsubscribe and join footers, the email shell — all of
+ * them New Brunswick's, all of them shown to whoever happened to be
+ * reading. That duplication is the reason the wrong town kept surviving a
+ * fix: there was no one place to change. There is now.
+ */
+export function contactLine(store: Store): string {
+  const address = fullAddress(store);
+  return store.phone ? `${address} · ${prettyPhone(store.phone)}` : address;
+}
+
+/**
+ * Every shop, for the places that have no one shop to name.
+ *
+ * An email is not rendered in somebody's browser, so it cannot read the
+ * shop they picked — and an offer goes to the whole list rather than to one
+ * counter. Naming New Brunswick there was a guess that was wrong two times
+ * in three. Naming all three is the honest version, and it lets somebody
+ * ring whichever one is theirs.
+ *
+ * FULL addresses, not just the towns. A marketing email has to carry a real
+ * postal address to be legal in the US, and tests/unit/unsubscribe.test.ts
+ * holds that down — an earlier version of this listed the phone numbers
+ * alone and quietly broke it.
+ */
+export function allShopsContactLines(): string[] {
+  return STORES.map(contactLine);
+}
+
 /** (848) 202-1430, from +18482021430. */
 export function prettyPhone(phone: string): string {
   const d = phone.replace(/\D/g, "").replace(/^1/, "");
