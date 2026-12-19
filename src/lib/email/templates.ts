@@ -40,6 +40,16 @@ function shell(options: {
    * are typed by the owner in the manager.
    */
   extra?: string;
+  /**
+   * The address and phone in the footer.
+   *
+   * Defaults to every shop, which is right for anything that is not about
+   * one of them — an offer goes to the whole list, and a login code is
+   * about an inbox, not a counter. The order emails pass the shop that is
+   * cooking the order instead, because a receipt that names the wrong
+   * town reads as somebody else's charge.
+   */
+  contact?: string;
 }): string {
   const paragraphs = options.body
     .map(
@@ -62,7 +72,7 @@ function shell(options: {
     <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:${BRAND.muted}">Or paste this into your browser:</p>
     <p style="margin:0 0 24px;font-size:13px;line-height:1.6;color:${BRAND.muted};word-break:break-all">${options.url}</p>
     <p style="margin:0;padding-top:20px;border-top:1px solid ${BRAND.line};font-size:13px;line-height:1.6;color:${BRAND.muted}">${escapeHtml(options.footnote)}</p>
-    <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:${BRAND.muted}">${allShopsContactLines().map(escapeHtml).join("<br>")}</p>
+    <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:${BRAND.muted}">${(options.contact ? [options.contact] : allShopsContactLines()).map(escapeHtml).join("<br>")}</p>
   </div>
 </body>
 </html>`;
@@ -139,7 +149,7 @@ export function loginCodeEmail(options: {
       footnote,
       "",
       "Shahzad's Halal Food",
-      "152 Easton Ave, New Brunswick, NJ 08901 · (848) 202-1430",
+      allShopsContactLines().join("\n"),
     ].join("\n"),
     html: `<!doctype html>
 <html lang="en">
@@ -150,7 +160,7 @@ export function loginCodeEmail(options: {
     <p style="margin:0 0 20px;font-size:16px;line-height:1.6;color:${BRAND.cream}">Hi ${escapeHtml(options.name)}, type this back into the page you left open.</p>
     <p style="margin:0 0 28px;padding:20px 24px;background:${BRAND.bg};border:1px solid ${BRAND.line};border-radius:14px;text-align:center;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:34px;font-weight:700;letter-spacing:.18em;color:${BRAND.cream}">${escapeHtml(spaced)}</p>
     <p style="margin:0;padding-top:20px;border-top:1px solid ${BRAND.line};font-size:13px;line-height:1.6;color:${BRAND.muted}">${escapeHtml(footnote)}</p>
-    <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:${BRAND.muted}">152 Easton Ave, New Brunswick, NJ 08901 · (848) 202-1430</p>
+    <p style="margin:16px 0 0;font-size:12px;line-height:1.6;color:${BRAND.muted}">${allShopsContactLines().map(escapeHtml).join("<br>")}</p>
   </div>
 </body>
 </html>`,
@@ -272,6 +282,17 @@ export function orderConfirmedEmail(options: {
   orderNumber: string;
   storeName: string;
   storeAddress: string;
+  /**
+   * The shop's address and phone for the footer — the counter cooking this
+   * order, never a default.
+   *
+   * A receipt is the one email that is unambiguously ABOUT one shop, and
+   * the order row says which. Printing New Brunswick on a Paterson
+   * customer's receipt at one in the morning reads as somebody else's
+   * order, or a scam, and the number on it rings a kitchen that has never
+   * heard of them.
+   */
+  storeContact: string;
   readyBy: string;
   lines: OrderLine[];
   sums: OrderMoney;
@@ -301,11 +322,12 @@ export function orderConfirmedEmail(options: {
       `Follow it here: ${options.trackUrl}`,
       "",
       "Shahzad's Halal Food",
-      "152 Easton Ave, New Brunswick, NJ 08901 · (848) 202-1430",
+      options.storeContact,
     ]
       .filter((l) => l !== "")
       .join("\n"),
     html: shell({
+      contact: options.storeContact,
       heading: "The kitchen has your order",
       body: [
         `Hi ${options.name}, ${options.storeName} has started on it.`,
@@ -330,6 +352,17 @@ export function orderReadyEmail(options: {
   orderNumber: string;
   storeName: string;
   storeAddress: string;
+  /**
+   * The shop's address and phone for the footer — the counter cooking this
+   * order, never a default.
+   *
+   * A receipt is the one email that is unambiguously ABOUT one shop, and
+   * the order row says which. Printing New Brunswick on a Paterson
+   * customer's receipt at one in the morning reads as somebody else's
+   * order, or a scam, and the number on it rings a kitchen that has never
+   * heard of them.
+   */
+  storeContact: string;
   trackUrl: string;
 }): Mail {
   return {
@@ -345,9 +378,10 @@ export function orderReadyEmail(options: {
       `Details: ${options.trackUrl}`,
       "",
       "Shahzad's Halal Food",
-      "152 Easton Ave, New Brunswick, NJ 08901 · (848) 202-1430",
+      options.storeContact,
     ].join("\n"),
     html: shell({
+      contact: options.storeContact,
       heading: "Ready to collect",
       body: [
         `Hi ${options.name}, order ${options.orderNumber} is on the counter at ${options.storeName}.`,

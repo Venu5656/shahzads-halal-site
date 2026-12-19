@@ -6,7 +6,7 @@ import {
   orderReadyEmail,
   type OrderLine,
 } from "@/lib/email/templates";
-import { fullAddress, storeBySlug } from "@/lib/stores";
+import { contactLine, fullAddress, storeBySlug } from "@/lib/stores";
 import { PICKUP_LEAD_MINUTES, atShopClock } from "@/lib/hours";
 
 /**
@@ -98,6 +98,7 @@ export async function sendOrderConfirmed(orderId: string): Promise<void> {
         orderNumber: order.orderNumber,
         storeName: store.name,
         storeAddress: fullAddress(store),
+        storeContact: contactLine(store),
         readyBy: atShopClock(readyAt),
         lines: linesOf(order.items),
         sums: {
@@ -138,6 +139,7 @@ export async function sendOrderReady(orderId: string): Promise<void> {
         orderNumber: order.orderNumber,
         storeName: store.name,
         storeAddress: fullAddress(store),
+        storeContact: contactLine(store),
         trackUrl: absoluteUrl(`/orders/${order.orderNumber}`),
       }),
     );
