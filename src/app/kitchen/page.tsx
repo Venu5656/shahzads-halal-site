@@ -13,6 +13,7 @@ import { STORES, storeBySlug } from "@/lib/stores";
 import { STORE_COOKIE } from "@/lib/store-choice";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Kitchen · Shahzad's Halal Food",
@@ -55,7 +56,24 @@ export default async function KitchenPage({
    */
   if (!resolved.allowed && resolved.reason !== "no-pin") notFound();
 
-  if (!resolved.allowed) {
+  /*
+   * THIS SCREEN TAKES A PIN AND NOTHING ELSE — a manager signed in on this
+   * device gets the keypad like anybody else.
+   *
+   * It used to let them straight through, which read as a convenience and
+   * was a trap. The shop floor is a tablet that lives on a counter, and
+   * the moment somebody signs into the back office in its browser it
+   * stopped asking for the PIN and lost its "Log off" button with it:
+   * a full back-office session, sitting on the counter all night, with no
+   * way to end it and nothing on screen saying anything had changed.
+   *
+   * Managers have not lost the queue. It is at /admin/orders with their
+   * rail beside it, which is the screen built for them — and the keypad
+   * below says so, rather than leaving them at a dead end.
+   */
+  const needsPin = !resolved.allowed || !resolved.access.pinned;
+
+  if (needsPin) {
     /*
      * Locked. Which is the ordinary state of this screen every morning, not
      * an error — so it gets the keypad rather than a refusal.
@@ -79,11 +97,23 @@ export default async function KitchenPage({
         <p className="mt-10 text-center text-[13px] opacity-50">
           The manager sets this PIN. If nobody knows it, ask them — it can be changed in a moment.
         </p>
+
+        {/* Only for somebody who is signed in and has somewhere else to be.
+            A tablet on a counter never sees this line. */}
+        {resolved.allowed && (
+          <p className="mt-3 text-center text-[13px]">
+            <Link href="/admin/orders" className="underline" style={{ color: "var(--muted)" }}>
+              Managing? The same queue is in the back office.
+            </Link>
+          </p>
+        )}
       </main>
     );
   }
 
-  const { store, user, pinned } = resolved.access;
+  // Past the gate above, this is always a PIN session: `pinned` is true and
+  // there is no user. The branches that used to ask are gone with it.
+  const { store } = resolved.access;
   // Both in one go, so the live component knows exactly what the reader is
   // looking at rather than guessing from its own first poll.
   const [tickets, pulse, switchable] = await Promise.all([
@@ -100,28 +130,24 @@ export default async function KitchenPage({
       <OrderQueue
         tickets={tickets}
         store={store}
-        pinned={pinned}
+        pinned
         switchableShops={switchable}
         basePath="/kitchen"
-        footnote={
-          user
-            ? `Signed in as ${user.name}.`
-            : "Cancelling or flagging a refund asks for your name, because this screen is shared."
-        }
+        footnote="Cancelling or flagging a refund asks for your name, because this screen is shared."
         action={
-          // A manager looking at this screen is signed in as themselves and
-          // has no shift to end; only the tablet gets a log off.
-          pinned ? (
-            <form action={lockKitchen}>
-              <button
-                type="submit"
-                className="rounded-full border px-3.5 py-2 text-[13px]"
-                style={{ borderColor: "var(--line)", color: "var(--muted)" }}
-              >
-                Log off
-              </button>
-            </form>
-          ) : null
+          /* Always here now, because this screen is always a shift. It is
+             the button somebody reaches for at a quarter to three in the
+             morning, so it must never depend on who happens to be signed
+             in on this device. */
+          <form action={lockKitchen}>
+            <button
+              type="submit"
+              className="rounded-full border px-3.5 py-2 text-[13px]"
+              style={{ borderColor: "var(--line)", color: "var(--muted)" }}
+            >
+              Log off
+            </button>
+          </form>
         }
       />
     </main>

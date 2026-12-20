@@ -150,6 +150,43 @@ test("the shop taps its PIN in, works the queue, and logs off at close", async (
   await expect(page.getByText(/tap the shop's pin/i)).toBeVisible();
 });
 
+test("the kitchen screen takes a PIN from everybody, manager included", async ({ page }) => {
+  const { manager } = who();
+  await givePin(PIN);
+  await prisma.user.create({
+    data: {
+      name: "Manager A",
+      email: manager.email,
+      phone: manager.phone,
+      passwordHash: await hashPassword(OWNER_PASSWORD),
+      emailVerifiedAt: new Date(),
+      role: "MANAGER",
+    },
+  });
+
+  await signIn(page, manager.email, OWNER_PASSWORD);
+  await expect(page).toHaveURL(/\/admin$/);
+
+  /*
+   * Being signed in used to walk straight past the keypad, which read as
+   * a convenience and was a trap: the shop floor is a tablet on a counter,
+   * and the moment anybody signed into the back office in its browser it
+   * stopped asking for the PIN AND lost its "Log off" button — a full
+   * back-office session left on the counter all night with no way to end
+   * it. One way in now, for everyone.
+   */
+  await page.goto("/kitchen");
+  await expect(page.getByText(/tap the shop's pin/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Log off" })).toHaveCount(0);
+
+  // Not a dead end: they are told where their own copy of the queue is.
+  await expect(page.getByRole("link", { name: /the same queue is in the back office/i })).toBeVisible();
+
+  // And the PIN still lets them in, with the shift button every shift has.
+  await tapPin(page, PIN);
+  await expect(page.getByRole("button", { name: "Log off" })).toBeVisible();
+});
+
 test("a tablet cannot point itself at another shop's orders", async ({ page }) => {
   await givePin(PIN);
   await tapPin(page, PIN);
