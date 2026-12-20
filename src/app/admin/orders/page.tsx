@@ -6,6 +6,7 @@ import { STORES } from "@/lib/stores";
 import { OrderQueue } from "@/components/kitchen/OrderQueue";
 import { LiveQueue } from "@/components/live/LiveQueue";
 import { MANAGER_REFRESH_MS } from "@/lib/live";
+import { queuePulse } from "@/lib/orders/pulse";
 import { loadQueue } from "@/lib/orders/queue";
 
 export const metadata: Metadata = {
@@ -42,7 +43,7 @@ export default async function AdminOrdersPage({
   const query = await searchParams;
   await requireRole(BACK_OFFICE_ROLES, "/admin/orders");
   const { store, pinned } = await requireKitchen(query.shop);
-  const tickets = await loadQueue(store.slug);
+  const [tickets, pulse] = await Promise.all([loadQueue(store.slug), queuePulse(store.slug)]);
 
   /*
    * The stop switch lives here, beside the queue.
@@ -70,7 +71,13 @@ export default async function AdminOrdersPage({
       {/* The same queue keeping itself current, without the chime: the
           shop's own tablet is already making that noise, and a second
           alarm on the manager's laptop is noise rather than information. */}
-      <LiveQueue shop={store.slug} intervalMs={MANAGER_REFRESH_MS} sound={false} />
+      <LiveQueue
+        shop={store.slug}
+        version={pulse.v}
+        waiting={pulse.waiting}
+        intervalMs={MANAGER_REFRESH_MS}
+        sound={false}
+      />
       <OrderQueue
         tickets={tickets}
         store={store}

@@ -22,14 +22,25 @@ import { useLiveRefresh } from "./useLiveRefresh";
  */
 export function LiveOrder({
   orderNumber,
+  version,
   intervalMs,
 }: {
   orderNumber: string;
+  /**
+   * The order's state as the server drew this page.
+   *
+   * Without it the first poll becomes the baseline, and a kitchen that
+   * accepts in the twenty seconds after someone pays — which is most of
+   * them — is never noticed. The page then sits on "Sent to the kitchen"
+   * for as long as the customer is willing to look at it.
+   */
+  version: string;
   intervalMs: number;
 }) {
   useLiveRefresh<{ v: string }>({
     endpoint: `/api/orders/${encodeURIComponent(orderNumber)}/pulse`,
     intervalMs,
+    initialVersion: version,
   });
   return null;
 }

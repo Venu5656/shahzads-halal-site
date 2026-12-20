@@ -55,17 +55,25 @@ export async function queuePulse(storeSlug: StoreSlug): Promise<QueuePulse> {
 }
 
 /**
- * The same question for one customer's order.
+ * The token for one order, built in ONE place.
  *
  * Status and the stamp together, because a retried transition can move the
  * stamp without moving the status and the page should still re-read — the
  * ready-email claim lives on the same row.
+ *
+ * The page seeds the live component with this and the endpoint answers
+ * with it. If the two ever spelled it differently the first poll would
+ * always look like a change — or, far worse, never would.
  */
+export function orderVersion(status: string, updatedAt: Date): string {
+  return `${status}:${updatedAt.getTime()}`;
+}
+
 export async function orderPulse(orderNumber: string, userId: string): Promise<string | null> {
   const order = await prisma.order.findFirst({
     where: { orderNumber, userId },
     select: { status: true, updatedAt: true },
   });
   if (!order) return null;
-  return `${order.status}:${order.updatedAt.getTime()}`;
+  return orderVersion(order.status, order.updatedAt);
 }

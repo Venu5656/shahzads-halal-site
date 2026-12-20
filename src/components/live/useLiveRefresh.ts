@@ -40,6 +40,19 @@ import { useRouter } from "next/navigation";
  * shop reading is the one failure worse than being out of date.
  */
 
+/**
+ * Whether what just came back differs from what the reader is looking at.
+ *
+ * Pure and exported so the rule has a test. It had a bug worth keeping a
+ * test for: when `seen` starts as null — nothing known yet — the first
+ * answer must NOT count as a change, because there is nothing to compare
+ * it against. The mistake was leaving it null until the first poll, which
+ * threw away every change made in the seconds after the page was drawn.
+ */
+export function shouldRefresh(seen: string | null, incoming: string): boolean {
+  return seen !== null && seen !== incoming;
+}
+
 export type LiveState = {
   /** False once two polls in a row have failed — show it, quietly. */
   healthy: boolean;
@@ -48,11 +61,26 @@ export type LiveState = {
 export function useLiveRefresh<T extends { v: string }>({
   endpoint,
   intervalMs,
+  initialVersion,
   onPulse,
 }: {
   endpoint: string;
   /** Zero or less turns polling off entirely, which is how tests run. */
   intervalMs: number;
+  /**
+   * What was true when the server rendered this page.
+   *
+   * Without it the FIRST poll becomes the baseline, and anything that
+   * happens in the gap between the page being drawn and that poll landing
+   * is swallowed — the poll records the already-changed value as normal
+   * and nothing ever looks different again.
+   *
+   * That gap is not an edge case, it is the common case: a customer lands
+   * on their order page the instant they have paid, and the kitchen
+   * accepts seconds later. Seeded from the server, the first poll compares
+   * against what the reader is actually looking at.
+   */
+  initialVersion?: string;
   /** Called with every successful poll, changed or not. */
   onPulse?: (pulse: T, changed: boolean) => void;
 }): LiveState {
@@ -61,7 +89,8 @@ export function useLiveRefresh<T extends { v: string }>({
   const [healthy, setHealthy] = useState(true);
 
   // Kept in refs so that a tick which changes nothing renders nothing.
-  const lastVersion = useRef<string | null>(null);
+  // Seeded with the server's answer; see initialVersion above.
+  const lastVersion = useRef<string | null>(initialVersion ?? null);
 
   /*
    * The callback, kept current without restarting the timer.
@@ -112,8 +141,7 @@ export function useLiveRefresh<T extends { v: string }>({
         failures = 0;
         setHealthy((was) => (was ? was : true));
 
-        const first = lastVersion.current === null;
-        const changed = !first && pulse.v !== lastVersion.current;
+        const changed = shouldRefresh(lastVersion.current, pulse.v);
         lastVersion.current = pulse.v;
 
         onPulseRef.current?.(pulse, changed);

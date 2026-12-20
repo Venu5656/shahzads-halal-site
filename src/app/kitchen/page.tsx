@@ -6,6 +6,7 @@ import { OrderQueue } from "@/components/kitchen/OrderQueue";
 import { PinPad } from "@/components/kitchen/PinPad";
 import { LiveQueue } from "@/components/live/LiveQueue";
 import { KITCHEN_REFRESH_MS } from "@/lib/live";
+import { queuePulse } from "@/lib/orders/pulse";
 import { loadQueue } from "@/lib/orders/queue";
 import { STORES, storeBySlug } from "@/lib/stores";
 import { STORE_COOKIE } from "@/lib/store-choice";
@@ -82,13 +83,15 @@ export default async function KitchenPage({
   }
 
   const { store, user, pinned } = resolved.access;
-  const tickets = await loadQueue(store.slug);
+  // Both in one go, so the live component knows exactly what the reader is
+  // looking at rather than guessing from its own first poll.
+  const [tickets, pulse] = await Promise.all([loadQueue(store.slug), queuePulse(store.slug)]);
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-5">
       {/* New tickets arrive on their own, and ring. Nothing is drawn unless
           the connection drops or the browser is refusing to make noise. */}
-      <LiveQueue intervalMs={KITCHEN_REFRESH_MS} />
+      <LiveQueue version={pulse.v} waiting={pulse.waiting} intervalMs={KITCHEN_REFRESH_MS} />
       <OrderQueue
         tickets={tickets}
         store={store}

@@ -28,17 +28,27 @@ import type { QueuePulse } from "@/lib/orders/pulse";
  */
 export function LiveQueue({
   shop,
+  version,
+  waiting: initialWaiting,
   intervalMs,
   sound = true,
 }: {
   /** Which shop to watch. Omitted on the tablet, whose PIN session decides. */
   shop?: string;
+  /**
+   * The queue as the server drew it. Seeds the comparison so a ticket
+   * that arrives between the page rendering and the first poll is not
+   * mistaken for the normal state — see useLiveRefresh.
+   */
+  version: string;
+  /** Unaccepted orders at render time, so the first chime is honest too. */
+  waiting: number;
   intervalMs: number;
   sound?: boolean;
 }) {
   const { ring, enable, blocked } = useChime();
-  const [waiting, setWaiting] = useState(0);
-  const previous = useRef<number | null>(null);
+  const [waiting, setWaiting] = useState(initialWaiting);
+  const previous = useRef<number | null>(initialWaiting);
 
   const endpoint = shop
     ? `/api/kitchen/pulse?shop=${encodeURIComponent(shop)}`
@@ -47,6 +57,7 @@ export function LiveQueue({
   const { healthy } = useLiveRefresh<QueuePulse>({
     endpoint,
     intervalMs,
+    initialVersion: version,
     onPulse: (pulse) => {
       const before = previous.current;
       previous.current = pulse.waiting;

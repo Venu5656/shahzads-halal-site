@@ -18,6 +18,7 @@ import { PaymentCountdown } from "@/components/order/PaymentCountdown";
 import { StepRail } from "@/components/order/StepRail";
 import { LiveOrder } from "@/components/live/LiveOrder";
 import { CUSTOMER_REFRESH_MS } from "@/lib/live";
+import { orderVersion } from "@/lib/orders/pulse";
 
 export const metadata: Metadata = {
   title: "Your order · Shahzad's Halal Food",
@@ -91,6 +92,7 @@ export default async function OrderPage({
     select: {
       orderNumber: true,
       status: true,
+      updatedAt: true,
       storeSlug: true,
       subtotalCents: true,
       discountCents: true,
@@ -183,7 +185,11 @@ export default async function OrderPage({
           * does.
           */}
         {live && order.status !== "PICKED_UP" && (
-          <LiveOrder orderNumber={order.orderNumber} intervalMs={CUSTOMER_REFRESH_MS} />
+          <LiveOrder
+            orderNumber={order.orderNumber}
+            version={orderVersion(order.status, order.updatedAt)}
+            intervalMs={CUSTOMER_REFRESH_MS}
+          />
         )}
 
         <p className="kuro-label kuro-label-accent">Your order</p>
