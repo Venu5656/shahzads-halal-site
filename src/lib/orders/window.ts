@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { fmtHour, nyNow, orderingStatus } from "@/lib/hours";
-import type { StoreSlug } from "@/lib/stores";
+import { STORES, type StoreSlug } from "@/lib/stores";
 
 /**
  * May this shop take an order right now?
@@ -98,4 +98,28 @@ export async function shopTakesOrders(storeSlug: StoreSlug): Promise<boolean> {
     select: { takesOrdersHere: true },
   });
   return settings?.takesOrdersHere ?? false;
+}
+
+/**
+ * The shops this system actually takes orders for.
+ *
+ * The manager's order screen is built from this rather than from
+ * stores.ts. Offering Sayreville and Paterson there is offering two
+ * queues that can never hold anything and two stop switches that stop
+ * nothing — those shops hand their customers to their own ordering page,
+ * so there is no order of ours to see or to halt.
+ *
+ * It fixes itself at rollout: the day a shop is switched on it appears,
+ * and until then it does not. A manager who needs a shop that is off can
+ * still reach it by URL, which is the right balance — invisible in the
+ * furniture, not forbidden.
+ */
+export async function shopsTakingOrders(): Promise<StoreSlug[]> {
+  const rows = await prisma.storeSettings.findMany({
+    where: { takesOrdersHere: true },
+    select: { storeSlug: true },
+  });
+  // Ordered by stores.ts rather than by the database, so the row of shops
+  // does not reshuffle itself between page loads.
+  return STORES.filter((s) => rows.some((r) => r.storeSlug === s.slug)).map((s) => s.slug);
 }

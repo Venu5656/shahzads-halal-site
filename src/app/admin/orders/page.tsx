@@ -7,6 +7,7 @@ import { OrderQueue } from "@/components/kitchen/OrderQueue";
 import { LiveQueue } from "@/components/live/LiveQueue";
 import { MANAGER_REFRESH_MS } from "@/lib/live";
 import { queuePulse } from "@/lib/orders/pulse";
+import { shopsTakingOrders } from "@/lib/orders/window";
 import { loadQueue } from "@/lib/orders/queue";
 
 export const metadata: Metadata = {
@@ -43,7 +44,11 @@ export default async function AdminOrdersPage({
   const query = await searchParams;
   await requireRole(BACK_OFFICE_ROLES, "/admin/orders");
   const { store, pinned } = await requireKitchen(query.shop);
-  const [tickets, pulse] = await Promise.all([loadQueue(store.slug), queuePulse(store.slug)]);
+  const [tickets, pulse, switchable] = await Promise.all([
+    loadQueue(store.slug),
+    queuePulse(store.slug),
+    shopsTakingOrders(),
+  ]);
 
   /*
    * The stop switch lives here, beside the queue.
@@ -56,7 +61,13 @@ export default async function AdminOrdersPage({
   const settings = await prisma.storeSettings.findMany({
     select: { storeSlug: true, orderingPaused: true, pausedMessage: true },
   });
-  const shops: ShopPause[] = STORES.map((s) => {
+  /*
+   * Only the shops that take orders here. A stop switch for Sayreville
+   * stops nothing — its customers are handed to its own ordering page,
+   * which this site cannot pause — so offering one is a control that
+   * lies about what it does.
+   */
+  const shops: ShopPause[] = STORES.filter((s) => switchable.includes(s.slug)).map((s) => {
     const row = settings.find((r) => r.storeSlug === s.slug);
     return {
       slug: s.slug,
@@ -82,6 +93,7 @@ export default async function AdminOrdersPage({
         tickets={tickets}
         store={store}
         pinned={pinned}
+        switchableShops={switchable}
         basePath="/admin/orders"
         footnote="The shops work from the same queue on their own tablets, which they unlock with the shop's PIN. Cancelling or flagging a refund asks for a name, because that screen is shared."
       />

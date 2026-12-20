@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { OrderCard, type KitchenOrder } from "./OrderCard";
-import { STORES, type Store } from "@/lib/stores";
+import { storeBySlug, type Store, type StoreSlug } from "@/lib/stores";
 import { serviceDayOf } from "@/lib/hours";
 
 /**
@@ -21,6 +21,7 @@ export function OrderQueue({
   tickets,
   store,
   pinned,
+  switchableShops,
   basePath,
   footnote,
   action,
@@ -29,6 +30,13 @@ export function OrderQueue({
   store: Store;
   /** True for a staff login, which has no other shop to switch to. */
   pinned: boolean;
+  /**
+   * The shops worth switching between: the ones this system takes orders
+   * for. Not every shop in stores.ts — two of them hand their customers
+   * to their own ordering page, so their queue here can never hold
+   * anything and a pill for it is a dead end.
+   */
+  switchableShops: StoreSlug[];
   /** Where the shop switcher points — this screen, with a different shop. */
   basePath: string;
   footnote: string;
@@ -51,10 +59,14 @@ export function OrderQueue({
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Only a manager or the owner sees a way to another shop. A staff
-              login has no switcher because it has nowhere to switch to. */}
+          {/* Only a manager or the owner sees a way to another shop — a
+              staff login has nowhere to switch to — and only when there is
+              more than one shop taking orders. With a single shop live the
+              row is one pill that is already selected, which is furniture
+              pretending to be a control. */}
           {!pinned &&
-            STORES.map((s) => (
+            switchableShops.length > 1 &&
+            switchableShops.map(storeBySlug).map((s) => (
               <Link
                 key={s.slug}
                 href={`${basePath}?shop=${s.slug}`}

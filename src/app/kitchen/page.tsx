@@ -7,6 +7,7 @@ import { PinPad } from "@/components/kitchen/PinPad";
 import { LiveQueue } from "@/components/live/LiveQueue";
 import { KITCHEN_REFRESH_MS } from "@/lib/live";
 import { queuePulse } from "@/lib/orders/pulse";
+import { shopsTakingOrders } from "@/lib/orders/window";
 import { loadQueue } from "@/lib/orders/queue";
 import { STORES, storeBySlug } from "@/lib/stores";
 import { STORE_COOKIE } from "@/lib/store-choice";
@@ -85,7 +86,11 @@ export default async function KitchenPage({
   const { store, user, pinned } = resolved.access;
   // Both in one go, so the live component knows exactly what the reader is
   // looking at rather than guessing from its own first poll.
-  const [tickets, pulse] = await Promise.all([loadQueue(store.slug), queuePulse(store.slug)]);
+  const [tickets, pulse, switchable] = await Promise.all([
+    loadQueue(store.slug),
+    queuePulse(store.slug),
+    shopsTakingOrders(),
+  ]);
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-5">
@@ -96,6 +101,7 @@ export default async function KitchenPage({
         tickets={tickets}
         store={store}
         pinned={pinned}
+        switchableShops={switchable}
         basePath="/kitchen"
         footnote={
           user
