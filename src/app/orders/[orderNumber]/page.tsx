@@ -16,6 +16,8 @@ import { DetailRows } from "@/components/order/Rows";
 import { ProgressRing, atShopClock } from "@/components/order/ProgressRing";
 import { PaymentCountdown } from "@/components/order/PaymentCountdown";
 import { StepRail } from "@/components/order/StepRail";
+import { LiveOrder } from "@/components/live/LiveOrder";
+import { CUSTOMER_REFRESH_MS } from "@/lib/live";
 
 export const metadata: Metadata = {
   title: "Your order · Shahzad's Halal Food",
@@ -64,11 +66,12 @@ const ORDER_OF: Record<string, number> = {
  * happening; everything else on the page is the receipt, in the same shape
  * the basket and the checkout used.
  *
- * Refreshes itself every 20 seconds. Email is the only thing that can reach
- * a customer at the moment — texting is deferred — and nobody standing at a
- * counter refreshes their email, so this page has to be the thing that tells
- * them. A poll is crude next to a live connection, but it works on a bad
- * phone signal outside a shop at 2am, which a socket often does not.
+ * Refreshes itself every 20 seconds — see LiveOrder, which is what finally
+ * made that true. Email is the only thing that can reach a customer at the
+ * moment, texting is deferred, and nobody standing at a counter refreshes
+ * their email, so this page has to be the thing that tells them. A poll is
+ * crude next to a live connection, but it works on a bad phone signal
+ * outside a shop at 2am, which a socket often does not.
  */
 export default async function OrderPage({
   params,
@@ -168,8 +171,20 @@ export default async function OrderPage({
     <>
       <KuroHeader showStorePicker={false} />
       <main className="mx-auto w-full max-w-[560px] px-5 pb-24">
-        {/* Only poll while there is something left to change. */}
-        {live && order.status !== "PICKED_UP" && <meta httpEquiv="refresh" content="20" />}
+        {/*
+          * Only while there is something left to change.
+          *
+          * This was a <meta http-equiv="refresh">, which reloaded the whole
+          * page every twenty seconds: a white flash, the scroll thrown back
+          * to the top, and the countdown restarting — every twenty seconds,
+          * while somebody stood in a shop watching it. LiveOrder asks a few
+          * bytes whether anything moved and only re-renders when it has, so
+          * the ring and the rail change under their thumb and nothing else
+          * does.
+          */}
+        {live && order.status !== "PICKED_UP" && (
+          <LiveOrder orderNumber={order.orderNumber} intervalMs={CUSTOMER_REFRESH_MS} />
+        )}
 
         <p className="kuro-label kuro-label-accent">Your order</p>
         <h1 className="kuro-serif mt-2.5 text-[34px] leading-none">{order.orderNumber}</h1>

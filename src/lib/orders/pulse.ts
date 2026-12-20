@@ -1,0 +1,71 @@
+import "server-only";
+import { prisma } from "@/lib/db";
+import type { StoreSlug } from "@/lib/stores";
+
+/**
+ * "Has anything changed?", answered as cheaply as the database can.
+ *
+ * The screens poll this rather than the queue itself. Re-rendering a page
+ * every few seconds to discover that nothing happened is most of the cost
+ * and all of the risk: it is the thing that makes a screen flicker under
+ * somebody's hands. So the poll fetches a few bytes, and the page is only
+ * re-rendered on the rare tick where those bytes differ.
+ *
+ * The token is a count and the newest timestamp. Between them they catch
+ * every change that matters:
+ *
+ *   * a new order arrives            → count goes up
+ *   * one is accepted or marked ready → updatedAt moves
+ *   * one is collected or cancelled   → count goes down
+ *
+ * Both come from one aggregate over an index that already exists
+ * (storeSlug, status, createdAt), so this is far cheaper than loadQueue —
+ * no rows, no items, no joins.
+ */
+
+/** The statuses the kitchen is working on, matching loadQueue exactly. */
+const LIVE = ["PAID", "CONFIRMED", "PREPARING", "READY"] as const;
+
+export type QueuePulse = {
+  /** Changes whenever the queue does. Compared as an opaque string. */
+  v: string;
+  /**
+   * Orders paid for and not yet accepted.
+   *
+   * Drives the sound, and is separate from `v` on purpose: the chime must
+   * ring for a NEW ticket, not for somebody marking an old one ready.
+   */
+  waiting: number;
+};
+
+export async function queuePulse(storeSlug: StoreSlug): Promise<QueuePulse> {
+  const [all, waiting] = await Promise.all([
+    prisma.order.aggregate({
+      where: { storeSlug, status: { in: [...LIVE] } },
+      _count: { _all: true },
+      _max: { updatedAt: true },
+    }),
+    prisma.order.count({ where: { storeSlug, status: "PAID" } }),
+  ]);
+
+  return {
+    v: `${all._count._all}:${all._max.updatedAt?.getTime() ?? 0}`,
+    waiting,
+  };
+}
+
+/**
+ * The same question for one customer's order.
+ *
+ * Status and the stamp together, because a retried transition can move the
+ * stamp without moving the status and the page should still re-read — the
+ * ready-email claim lives on the same row.
+ */
+export async function orderPulse(orderNumber: string, userId: string): Promise<string | null> {
+  const order = await prisma.order.findFirst({
+    where: { orderNumber, userId },
+    select: { status: true, updatedAt: true },
+  });
+  if (!order) return null;
+  return `${order.status}:${order.updatedAt.getTime()}`;
+}

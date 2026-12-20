@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { PauseSwitch, type ShopPause } from "@/components/admin/PauseSwitch";
 import { STORES } from "@/lib/stores";
 import { OrderQueue } from "@/components/kitchen/OrderQueue";
+import { LiveQueue } from "@/components/live/LiveQueue";
+import { MANAGER_REFRESH_MS } from "@/lib/live";
 import { loadQueue } from "@/lib/orders/queue";
 
 export const metadata: Metadata = {
@@ -65,6 +67,10 @@ export default async function AdminOrdersPage({
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-5 sm:px-6">
+      {/* The same queue keeping itself current, without the chime: the
+          shop's own tablet is already making that noise, and a second
+          alarm on the manager's laptop is noise rather than information. */}
+      <LiveQueue shop={store.slug} intervalMs={MANAGER_REFRESH_MS} sound={false} />
       <OrderQueue
         tickets={tickets}
         store={store}

@@ -75,6 +75,20 @@ export default defineConfig({
       STRIPE_WEBHOOK_SECRET: "whsec_e2e_only_not_a_real_secret",
       /* Mail goes to .mail/outbox.jsonl, where the tests can read it. */
       EMAIL_TRANSPORT: "outbox",
+      /*
+       * No live polling during the suite.
+       *
+       * These tests drive the exact three screens that now keep themselves
+       * current, and a refresh landing mid-assertion detaches the element
+       * Playwright was holding. The failure lands on a different test each
+       * run and reads as flakiness, which is the most expensive kind of
+       * bug to chase — this project has already lost an afternoon to one.
+       *
+       * Read at build time by src/lib/live.ts, so the suite exercises the
+       * same code with its timers switched off rather than a second
+       * version of the pages.
+       */
+      NEXT_PUBLIC_LIVE_REFRESH_MS: "0",
     },
   },
 });

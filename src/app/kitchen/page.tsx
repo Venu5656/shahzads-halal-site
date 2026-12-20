@@ -4,6 +4,8 @@ import { resolveKitchen } from "@/lib/auth/dal";
 import { lockKitchen } from "@/lib/orders/kitchen-door";
 import { OrderQueue } from "@/components/kitchen/OrderQueue";
 import { PinPad } from "@/components/kitchen/PinPad";
+import { LiveQueue } from "@/components/live/LiveQueue";
+import { KITCHEN_REFRESH_MS } from "@/lib/live";
 import { loadQueue } from "@/lib/orders/queue";
 import { STORES, storeBySlug } from "@/lib/stores";
 import { STORE_COOKIE } from "@/lib/store-choice";
@@ -84,6 +86,9 @@ export default async function KitchenPage({
 
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-5">
+      {/* New tickets arrive on their own, and ring. Nothing is drawn unless
+          the connection drops or the browser is refusing to make noise. */}
+      <LiveQueue intervalMs={KITCHEN_REFRESH_MS} />
       <OrderQueue
         tickets={tickets}
         store={store}
