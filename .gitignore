@@ -35,3 +35,7 @@ agent-skills/
 *.mov
 *.MOV
 .env*
+
+# Playwright MCP scratch output — screenshots, snapshots and console logs
+# written while driving the browser. Never part of the project.
+.playwright-mcp/
