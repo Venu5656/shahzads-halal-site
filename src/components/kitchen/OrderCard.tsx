@@ -38,6 +38,15 @@ export type KitchenOrder = {
 export function OrderCard({ order }: { order: KitchenOrder }) {
   const [showCancel, setShowCancel] = useState(false);
   const [showRefund, setShowRefund] = useState(false);
+
+  /*
+   * Flagged, and waiting on somebody who is not in this kitchen.
+   *
+   * Derived from the order rather than kept in local state, so it survives
+   * the refresh that follows submitting and is the same answer on every
+   * tablet looking at this ticket.
+   */
+  const awaitingManager = Boolean(order.refundRequestedAt);
   const [showPayBack, setShowPayBack] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,9 +107,9 @@ export function OrderCard({ order }: { order: KitchenOrder }) {
         </p>
       )}
 
-      {order.refundRequestedAt && (
+      {awaitingManager && (
         <p className="text-[13px] font-semibold" style={{ color: "var(--accent)" }}>
-          Refund flagged for the manager.
+          Refund flagged for the manager. Nothing more to do here.
         </p>
       )}
 
@@ -121,7 +130,17 @@ export function OrderCard({ order }: { order: KitchenOrder }) {
           <PrimaryButton busy={busy} onClick={() => run(markPickedUp)} label="Picked up" />
         )}
 
-        {order.status !== "PICKED_UP" && order.status !== "CANCELLED" && (
+        {/*
+          * Gone once it is the manager's to decide.
+          *
+          * Flagging used to leave every button exactly where it was, and
+          * the form still open underneath — so the only sign anything had
+          * happened was a line of text above three buttons that still
+          * invited you to do it again. At one in the morning that reads as
+          * "it did not work", and the next tap flags it twice or refunds
+          * an order somebody has already escalated.
+          */}
+        {order.status !== "PICKED_UP" && order.status !== "CANCELLED" && !awaitingManager && (
           <div className="flex flex-wrap gap-2">
             <SmallButton onClick={() => setShowCancel((v) => !v)} label="Out of stock" />
             <SmallButton onClick={() => setShowRefund((v) => !v)} label="Wants a refund" />
@@ -132,9 +151,10 @@ export function OrderCard({ order }: { order: KitchenOrder }) {
         )}
       </div>
 
-      {showCancel && <CancelForm orderId={order.id} />}
-      {showRefund && <RefundForm orderId={order.id} />}
-      {showPayBack && <PayBackForm orderId={order.id} />}
+      {/* Closed by the same rule, so a form cannot outlive its buttons. */}
+      {showCancel && !awaitingManager && <CancelForm orderId={order.id} />}
+      {showRefund && !awaitingManager && <RefundForm orderId={order.id} />}
+      {showPayBack && !awaitingManager && <PayBackForm orderId={order.id} />}
     </article>
   );
 }

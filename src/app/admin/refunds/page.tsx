@@ -94,10 +94,16 @@ export default async function RefundsPage() {
 
       <p className="mt-6 rounded-xl border p-4 text-[14px] opacity-75"
         style={{ borderColor: "var(--line)" }}>
-        <b>While Stripe is being set up:</b> pressing “Refunded” records the refund and gives the
-        customer their points back, but it does not move the money yet — do that in Stripe. Once the
-        account is connected the same button will do both, and a refund made directly in Stripe will
-        show up here on its own.
+        <b>Refunding here moves the money.</b> For a shop whose Stripe account is connected,
+        pressing Refund sends it back through Stripe, takes the points off the customer and
+        records it — all of it, in one go. Do <b>not</b> then refund the same order again in
+        Stripe; that pays the customer twice.
+        <br />
+        <br />
+        A refund you make directly in Stripe out of habit still shows up here on its own, so the
+        books and the bank agree either way. And a shop with no Stripe account yet cannot move
+        money from this screen at all — pressing Refund there records the decision and the points
+        only, and the cash has to be handled at the counter.
       </p>
     </main>
   );

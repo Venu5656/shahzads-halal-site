@@ -395,3 +395,86 @@ test("a returning customer is challenged for a code, not let straight in", async
     await wipe(customer.email);
   }
 });
+
+/**
+ * Flagging a refund takes the decision out of the kitchen's hands, and the
+ * screen has to say so by going quiet.
+ *
+ * Reported from the first real refund: filling the form and submitting it
+ * left every button exactly where it was, with the form still open
+ * underneath. The only sign anything had happened was a line of text above
+ * three buttons that still invited you to do it again — which at one in
+ * the morning reads as "it did not work", and the next tap flags it twice
+ * or refunds an order somebody has already escalated.
+ */
+test("flagging a refund leaves the kitchen nothing left to press", async ({ page }) => {
+  const customer = freshCustomer();
+  await wipe(customer.email);
+  await forgetGuestSignups();
+
+  try {
+    await page.goto("/menu");
+    await addDish(page, "chicken-over-rice");
+
+    await page.goto("/checkout");
+    await page.fill('input[name="guestName"]', customer.name);
+    await page.fill('input[name="guestPhone"]', customer.phone);
+    await page.fill('input[name="guestEmail"]', customer.email);
+    await page.getByRole("button", { name: /Continue|Place the order|Pay/ }).first().click();
+    await page.waitForURL(/\/orders\/SH-/, { timeout: 20_000 });
+    const orderNumber = page.url().match(/SH-\d+/)![0];
+
+    const placed = await prisma.order.findFirstOrThrow({
+      where: { orderNumber },
+      select: { id: true },
+    });
+    expect(await payViaWebhook(page, placed.id)).toBe(200);
+
+    /*
+     * The shop gets a browser of its own, for the reason the test above
+     * spells out: this page is signed in as the customer who just
+     * ordered, and /kitchen takes a PIN from everybody — so a customer's
+     * session reaching it gets the 404 the manager area gives, and the
+     * keypad never appears.
+     */
+    const shopBrowser = await page.context().browser()!.newContext();
+    const shop = await shopBrowser.newPage();
+    await staffSignIn(shop);
+
+    const ticket = shop.locator("article").filter({ hasText: orderNumber }).first();
+    await expect(ticket).toBeVisible();
+
+    // All three money controls are there before anything is flagged.
+    for (const label of ["Out of stock", "Wants a refund", "Refund it now"]) {
+      await expect(ticket.getByRole("button", { name: label })).toBeVisible();
+    }
+
+    await ticket.getByRole("button", { name: "Wants a refund" }).click();
+    await ticket.locator('input[name="staffName"]').fill("Imran");
+    await ticket.locator('textarea[name="note"]').fill("Asked for a refund, said it was cold.");
+    await ticket.getByRole("button", { name: "Send to manager" }).click();
+
+    // It is the manager's now, and the kitchen's screen says only that.
+    await expect(ticket.getByText(/flagged for the manager/i)).toBeVisible();
+
+    for (const label of ["Out of stock", "Wants a refund", "Refund it now"]) {
+      await expect(ticket.getByRole("button", { name: label })).toHaveCount(0);
+    }
+    // The form that was filled in has gone with them.
+    await expect(ticket.locator('input[name="staffName"]')).toHaveCount(0);
+    await expect(ticket.locator('textarea[name="note"]')).toHaveCount(0);
+
+    // And no money moved: flagging is an escalation, not a refund.
+    const after = await prisma.order.findFirstOrThrow({
+      where: { orderNumber },
+      select: { refundedCents: true, refundRequestedAt: true, status: true },
+    });
+    expect(after.refundedCents).toBe(0);
+    expect(after.refundRequestedAt).not.toBeNull();
+    expect(after.status).toBe("PAID");
+
+    await shopBrowser.close();
+  } finally {
+    await wipe(customer.email);
+  }
+});

@@ -87,7 +87,7 @@ export function RefundRow({ flag }: { flag: RefundFlag }) {
             className="rounded-lg px-4 py-2.5 text-[15px] font-bold disabled:opacity-50"
             style={{ background: "var(--accent)", color: "#fff" }}
           >
-            {refunding ? "Saving…" : `Refunded ${formatCents(owed)}`}
+            {refunding ? "Refunding…" : `Refund ${formatCents(owed)}`}
           </button>
         </form>
 
