@@ -5,7 +5,7 @@ import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/auth/dal";
 import { settlePaidOrder } from "./settle";
-import { stripeConfigured } from "@/lib/payments/stripe";
+import { stripeConfiguredForStore } from "@/lib/payments/accounts";
 import { clearCartFor } from "./place";
 import { CART_COOKIE } from "@/lib/cart/cart";
 
@@ -26,18 +26,24 @@ export async function simulatePayment(_prev: unknown, form: FormData) {
   if (process.env.NODE_ENV === "production") {
     return { ok: false as const, error: "Not available." };
   }
-  if (stripeConfigured()) {
-    return { ok: false as const, error: "Stripe is connected — pay through Stripe instead." };
-  }
-
   const user = await requireUser("/account");
   const orderNumber = String(form.get("orderNumber") ?? "");
 
   const order = await prisma.order.findFirst({
     where: { orderNumber, userId: user.id, status: "PENDING_PAYMENT" },
-    select: { id: true, subtotalCents: true, discountCents: true, pointsSpent: true },
+    select: { id: true, storeSlug: true, subtotalCents: true, discountCents: true, pointsSpent: true },
   });
   if (!order) return { ok: false as const, error: "No unpaid order of yours by that number." };
+
+  /*
+   * Checked per shop, and after the order is found rather than before.
+   * Which account applies depends on which shop the order belongs to —
+   * one owner can be connected to Stripe while the other is not, and this
+   * stand-in must stay available for the one that is not.
+   */
+  if (stripeConfiguredForStore(order.storeSlug)) {
+    return { ok: false as const, error: "Stripe is connected for that shop — pay through Stripe instead." };
+  }
 
   const cartKey = (await cookies()).get(CART_COOKIE)?.value ?? null;
 

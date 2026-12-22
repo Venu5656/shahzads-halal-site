@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { verifyWebhook } from "@/lib/payments/stripe";
+import { accountOwnsStore, isStripeAccount, webhookSecretForAccount } from "@/lib/payments/accounts";
 import { reverseOrderPoints } from "@/lib/loyalty/ledger";
 import { settlePaidOrder } from "@/lib/orders/settle";
 
@@ -9,6 +10,12 @@ export const dynamic = "force-dynamic";
 
 /**
  * Stripe telling us what happened.
+ *
+ * ONE ENDPOINT PER ACCOUNT. Two owners share this site and each has their
+ * own Stripe, so each points at its own URL —
+ * /api/stripe/webhook/owner-a and /owner-b. The alternative, one URL and
+ * a guess at which signing secret to try, is a guess made on the hot path
+ * of money arriving.
  *
  * This endpoint is public, so the signature check is the only thing standing
  * between it and anybody marking any order paid. It runs before the body is
@@ -26,8 +33,16 @@ export const dynamic = "force-dynamic";
  * Everything here is idempotent. Stripe retries, and will happily deliver the
  * same event twice.
  */
-export async function POST(request: Request) {
-  const secret = process.env.STRIPE_WEBHOOK_SECRET;
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ account: string }> },
+) {
+  const { account } = await params;
+  if (!isStripeAccount(account)) {
+    return NextResponse.json({ error: "Unknown account." }, { status: 404 });
+  }
+
+  const secret = webhookSecretForAccount(account);
   if (!secret) {
     // Returning 200 would tell a prober the endpoint is live but unguarded.
     return NextResponse.json({ error: "Not configured." }, { status: 503 });
@@ -71,6 +86,22 @@ export async function POST(request: Request) {
     const paymentIntentId = object.payment_intent as string | undefined;
 
     if (orderId) {
+      /*
+       * The order must belong to a shop THIS account owns.
+       *
+       * A valid signature proves who sent the event, never that the event
+       * was theirs to send. Without this, owner B's Stripe — or anybody
+       * holding owner B's signing secret — could mark New Brunswick's
+       * orders paid and the food would go out unpaid for.
+       */
+      const order = await prisma.order.findUnique({
+        where: { id: orderId },
+        select: { storeSlug: true },
+      });
+      if (!order || !accountOwnsStore(account, order.storeSlug)) {
+        return NextResponse.json({ error: "Not this account's order." }, { status: 409 });
+      }
+
       // One settlement path for every way an order becomes paid — see
       // settle.ts. Idempotent by its status guard, so a redelivered event
       // settles nothing twice even before the event table is consulted.
@@ -85,9 +116,11 @@ export async function POST(request: Request) {
     if (paymentIntentId && refunded > 0) {
       const order = await prisma.order.findFirst({
         where: { paymentIntentId },
-        select: { id: true, totalCents: true },
+        select: { id: true, totalCents: true, storeSlug: true },
       });
-      if (order) {
+      // Same ownership rule as a payment: one owner's Stripe cannot write
+      // refunds onto the other's orders.
+      if (order && accountOwnsStore(account, order.storeSlug)) {
         await prisma.$transaction(async (tx) => {
           await tx.order.update({
             where: { id: order.id },

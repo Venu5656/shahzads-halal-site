@@ -6,6 +6,7 @@ import { quoteOrder, type Quote, type QuoteLine } from "@/lib/ordering/quote";
 import { PAYMENT_WINDOW_MINUTES, serviceDayDate } from "@/lib/hours";
 import { orderingWindow } from "./window";
 import type { CurrentUser } from "@/lib/auth/dal";
+import type { StoreSlug } from "@/lib/stores";
 
 /**
  * Turning a basket into an order.
@@ -33,7 +34,7 @@ async function nextOrderNumber(): Promise<string> {
 }
 
 export type PlaceResult =
-  | { ok: true; orderId: string; orderNumber: string; quote: Quote }
+  | { ok: true; orderId: string; orderNumber: string; storeSlug: StoreSlug; quote: Quote }
   | { ok: false; error: string };
 
 /** The basket as the quote engine wants it. */
@@ -165,7 +166,18 @@ export async function placeOrder(
     return created;
   });
 
-  return { ok: true, orderId: order.id, orderNumber: order.orderNumber, quote };
+  /*
+   * The shop comes back with the order because the caller has to charge
+   * the right owner's Stripe account, and this is the only place that
+   * already knows which shop the basket belonged to.
+   */
+  return {
+    ok: true,
+    orderId: order.id,
+    orderNumber: order.orderNumber,
+    storeSlug: cart.store,
+    quote,
+  };
 }
 
 /**

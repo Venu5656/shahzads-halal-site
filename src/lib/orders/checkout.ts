@@ -20,7 +20,8 @@ import { maskEmail } from "@/lib/auth/email-policy";
 import { fieldErrorsFrom } from "@/lib/auth/schemas";
 import { requestMeta } from "@/lib/auth/request";
 import { settlePaidOrder } from "./settle";
-import { createCheckoutSession, stripeConfigured } from "@/lib/payments/stripe";
+import { createCheckoutSession } from "@/lib/payments/stripe";
+import { secretKeyForStore } from "@/lib/payments/accounts";
 import { clearCartFor, placeOrder } from "./place";
 
 export type CheckoutState =
@@ -79,7 +80,7 @@ export async function payForOrder(_prev: CheckoutState, form: FormData): Promise
   const placed = await placeOrder(user, { useReward, note });
   if (!placed.ok) return { ok: false, error: placed.error };
 
-  const { orderId, orderNumber, quote } = placed;
+  const { orderId, orderNumber, storeSlug, quote } = placed;
   const trackUrl = `/orders/${orderNumber}`;
 
   // ------------------------------------------------- paid for with points
@@ -92,9 +93,18 @@ export async function payForOrder(_prev: CheckoutState, form: FormData): Promise
     redirect(`${trackUrl}?free=1`);
   }
 
-  // ------------------------------------------------------------- Stripe
-  if (stripeConfigured()) {
+  /* ------------------------------------------------------------- Stripe
+   *
+   * The key belongs to the shop, not to the site. Two owners share this
+   * system, and charging New Brunswick's customer against the other
+   * owner's account would put the money in the wrong bank — so a shop
+   * with no key of its own takes no card payment at all rather than
+   * falling back to somebody else's.
+   */
+  const secretKey = secretKeyForStore(storeSlug);
+  if (secretKey) {
     const session = await createCheckoutSession({
+      secretKey,
       orderId,
       orderNumber,
       amountCents: quote.totalCents,

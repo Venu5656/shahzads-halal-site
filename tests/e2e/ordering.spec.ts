@@ -170,7 +170,7 @@ async function payViaWebhook(page: Page, orderId: string, eventId = `evt_${Date.
     .update(`${timestamp}.${body}`)
     .digest("hex");
 
-  const response = await page.request.post("/api/stripe/webhook", {
+  const response = await page.request.post("/api/stripe/webhook/owner-a", {
     headers: {
       "content-type": "application/json",
       "stripe-signature": `t=${timestamp},v1=${signature}`,

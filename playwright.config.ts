@@ -67,12 +67,34 @@ export default defineConfig({
        *
        * `stripeConfigured()` reads STRIPE_SECRET_KEY, so the checkout stays
        * on its no-keys path and nothing here ever calls Stripe. What this
-       * does enable is /api/stripe/webhook, which lets the ordering suite
+       * does enable is /api/stripe/webhook/owner-a, which lets the suite
        * mark an order paid the way production does — signature check,
        * duplicate-event table, points settlement — instead of reaching
        * past it into the database.
        */
-      STRIPE_WEBHOOK_SECRET: "whsec_e2e_only_not_a_real_secret",
+      /*
+       * NO SECRET KEYS, blanked rather than merely absent.
+       *
+       * Next loads .env, and a developer with a real Stripe key in theirs
+       * would send this suite to checkout.stripe.com and watch it time out
+       * — which is exactly what happened the first time a key was added.
+       * The suite must not depend on what somebody happens to have
+       * configured locally, so it states the absence rather than assuming
+       * it.
+       *
+       * With no key the checkout stays on its no-keys path and nothing
+       * here ever calls Stripe.
+       */
+      STRIPE_SECRET_KEY_OWNER_A: "",
+      STRIPE_SECRET_KEY_OWNER_B: "",
+
+      /*
+       * Owner A's webhook endpoint, though — that is what lets the ordering
+       * suite mark an order paid the way production does: signature check,
+       * duplicate-event table, points settlement. Owner B's is deliberately
+       * left unset, so the suite also proves the other endpoint stays shut.
+       */
+      STRIPE_WEBHOOK_SECRET_OWNER_A: "whsec_e2e_only_not_a_real_secret",
       /* Mail goes to .mail/outbox.jsonl, where the tests can read it. */
       EMAIL_TRANSPORT: "outbox",
       /*

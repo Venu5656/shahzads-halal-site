@@ -16,15 +16,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 
 const API = "https://api.stripe.com/v1";
 
-export function stripeConfigured(): boolean {
-  return Boolean(process.env.STRIPE_SECRET_KEY?.startsWith("sk_"));
-}
-
-function secretKey(): string {
-  const key = process.env.STRIPE_SECRET_KEY;
-  if (!key) throw new Error("STRIPE_SECRET_KEY is not set.");
-  return key;
-}
+/*
+ * Every call takes the key it should use rather than reading one from the
+ * environment. There are two Stripe accounts behind this site — one per
+ * owner — and a module that reaches for a global key is a module that can
+ * only ever be right about one of them. Which account a shop belongs to is
+ * decided in payments/accounts.ts, once.
+ */
 
 /**
  * Create the hosted payment page for one order.
@@ -39,6 +37,8 @@ function secretKey(): string {
  * same session back instead of two.
  */
 export async function createCheckoutSession(input: {
+  /** The shop's own Stripe key — see payments/accounts.ts. */
+  secretKey: string;
   orderId: string;
   orderNumber: string;
   amountCents: number;
@@ -69,7 +69,7 @@ export async function createCheckoutSession(input: {
     const response = await fetch(`${API}/checkout/sessions`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${secretKey()}`,
+        Authorization: `Bearer ${input.secretKey}`,
         "Content-Type": "application/x-www-form-urlencoded",
         "Idempotency-Key": `order-${input.orderId}`,
       },
@@ -133,6 +133,8 @@ export function verifyWebhook(
 
 /** Refund a payment. Used by the manager's refund button once keys are in. */
 export async function refundPayment(input: {
+  /** The key for the account that took the money — never the other one. */
+  secretKey: string;
   paymentIntentId: string;
   amountCents: number;
   orderId: string;
@@ -147,7 +149,7 @@ export async function refundPayment(input: {
     const response = await fetch(`${API}/refunds`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${secretKey()}`,
+        Authorization: `Bearer ${input.secretKey}`,
         "Content-Type": "application/x-www-form-urlencoded",
         // One refund per order per amount, so a double-clicked button cannot
         // refund twice.

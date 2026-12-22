@@ -9,7 +9,7 @@ import { formatCents } from "@/lib/money";
 import { storeBySlug } from "@/lib/stores";
 import { cutoutShadow } from "@/lib/menu/images";
 import { PICKUP_LEAD_MINUTES } from "@/lib/hours";
-import { stripeConfigured } from "@/lib/payments/stripe";
+import { stripeConfiguredForStore } from "@/lib/payments/accounts";
 import { SimulatePayButton } from "@/components/checkout/SimulatePayButton";
 import { OrderSummaryTable } from "@/components/order/OrderSummaryTable";
 import { DetailRows } from "@/components/order/Rows";
@@ -124,6 +124,8 @@ export default async function OrderPage({
   if (!order) notFound();
 
   const store = storeBySlug(order.storeSlug);
+  /* The shop that took THIS order, not whichever the browser last chose. */
+  const cardsLive = stripeConfiguredForStore(order.storeSlug);
   const stage = ORDER_OF[order.status] ?? -1;
   const cancelled = order.status === "CANCELLED" || order.status === "REFUNDED";
   const unpaid = order.status === "PENDING_PAYMENT";
@@ -229,7 +231,7 @@ export default async function OrderPage({
           >
             <p className="text-[18px] font-bold">Not paid for yet</p>
             <p className="mt-1.5 text-[14.5px]" style={{ color: "var(--muted)" }}>
-              {stripeConfigured()
+              {cardsLive
                 ? "The payment did not go through. Nothing has been charged — try again from your basket."
                 : "Card payments are not connected yet, so this order is sitting unpaid."}
             </p>
@@ -240,7 +242,7 @@ export default async function OrderPage({
                 <PaymentCountdown expiresAt={order.expiresAt.toISOString()} />
               </div>
             )}
-            {!stripeConfigured() && process.env.NODE_ENV !== "production" && (
+            {!cardsLive && process.env.NODE_ENV !== "production" && (
               <SimulatePayButton orderNumber={order.orderNumber} />
             )}
           </div>

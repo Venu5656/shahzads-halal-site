@@ -12,7 +12,7 @@ import {
   type CheckoutLine,
   type CheckoutPreview,
 } from "@/components/checkout/CheckoutForm";
-import { stripeConfigured } from "@/lib/payments/stripe";
+import { stripeConfiguredForStore } from "@/lib/payments/accounts";
 import { storeBySlug } from "@/lib/stores";
 import { formatCents } from "@/lib/money";
 import { MIN_REDEEM_SUBTOTAL_CENTS } from "@/lib/loyalty/rules";
@@ -62,6 +62,8 @@ export default async function CheckoutPage() {
 
   const store = storeBySlug(cart.store);
   const window = await orderingWindow(cart.store);
+  /* Per shop: one owner can be connected to Stripe while the other is not. */
+  const cardsLive = stripeConfiguredForStore(cart.store);
 
   // Both versions, so ticking the reward box needs no round trip.
   const [on, off] = await Promise.all([
@@ -153,11 +155,11 @@ export default async function CheckoutPage() {
           pointsEarning={off.quote.pointsEarned}
           signedIn={Boolean(user)}
           guestName={user?.name ?? ""}
-          payLabel={stripeConfigured() ? "Pay with card" : "Continue · card not live yet"}
+          payLabel={cardsLive ? "Pay with card" : "Continue · card not live yet"}
         />
         )}
 
-        {!stripeConfigured() && (
+        {!cardsLive && (
           <p
             className="mt-5 rounded-2xl border p-4 text-[12.5px]"
             style={{ borderColor: "var(--line)", color: "var(--muted)" }}

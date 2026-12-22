@@ -2,7 +2,8 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { reverseOrderPoints } from "@/lib/loyalty/ledger";
-import { refundPayment, stripeConfigured } from "@/lib/payments/stripe";
+import { refundPayment } from "@/lib/payments/stripe";
+import { secretKeyForStore } from "@/lib/payments/accounts";
 
 /**
  * Putting money back, wherever the button was pressed.
@@ -46,6 +47,7 @@ export async function applyRefund(input: {
       totalCents: true,
       refundedCents: true,
       status: true,
+      storeSlug: true,
       paymentIntentId: true,
     },
   });
@@ -67,8 +69,16 @@ export async function applyRefund(input: {
   const chargeable = order.totalCents > 0 && Boolean(order.paymentIntentId);
   let viaStripe = false;
 
-  if (chargeable && stripeConfigured()) {
+  /*
+   * Refunded through the account that took the money. Reaching for the
+   * other owner's key here would either fail outright or, worse, succeed
+   * against an unrelated payment intent.
+   */
+  const refundKey = secretKeyForStore(order.storeSlug);
+
+  if (chargeable && refundKey) {
     const sent = await refundPayment({
+      secretKey: refundKey,
       paymentIntentId: order.paymentIntentId!,
       amountCents: amount,
       orderId: order.id,

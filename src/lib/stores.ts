@@ -32,11 +32,35 @@ export type Store = {
    * to their ordering page instead.
    */
   phone: string | null;
+  /**
+   * Whose Stripe account this shop's money goes into.
+   *
+   * There are two businesses here. New Brunswick is one owner's; Sayreville
+   * and Paterson are the other's. So the accounts are keyed by OWNER rather
+   * than by shop — keying them by shop would mean the second owner's two
+   * shops each holding a copy of the same key, which is how you rotate one,
+   * forget the other, and take payments into a key that no longer works.
+   *
+   * It lives here, in code, rather than in the database on purpose. Getting
+   * it wrong sends one owner's takings to the other, and a value in a file
+   * is reviewed in a diff; a row in a settings table is changed by whoever
+   * is looking at the screen.
+   */
+  stripeAccount: StripeAccount;
   /** DoorDash's id for this shop. The dish ids in doordash-items.ts are per store. */
   doordashStoreId: string;
   /** This shop's ordering page. */
   orderUrl: string;
 };
+
+/**
+ * The two Stripe accounts: one per owner, not one per shop.
+ *
+ * Deliberately not named after people. Owners change, and a constant called
+ * after somebody who sold up three years ago is a constant nobody dares
+ * rename.
+ */
+export type StripeAccount = "owner-a" | "owner-b";
 
 export const STORES: readonly Store[] = [
   {
@@ -46,6 +70,7 @@ export const STORES: readonly Store[] = [
     city: "New Brunswick",
     postcode: "NJ 08901",
     phone: "+18482021430",
+    stripeAccount: "owner-a",
     doordashStoreId: "25676460",
     orderUrl:
       "https://order.online/business/1013632/store/shahzad-s-halal-food-new-brunswick-25676460",
@@ -57,6 +82,7 @@ export const STORES: readonly Store[] = [
     city: "Parlin",
     postcode: "NJ 08859",
     phone: "+16095279480",
+    stripeAccount: "owner-b",
     doordashStoreId: "2565313",
     orderUrl: "https://order.online/business/1013632/store/shahzad-s-halal-food-us-9-2565313",
   },
@@ -67,6 +93,7 @@ export const STORES: readonly Store[] = [
     city: "Paterson",
     postcode: "NJ 07501",
     phone: "+19733413114",
+    stripeAccount: "owner-b",
     doordashStoreId: "36483057",
     orderUrl:
       "https://order.online/business/1013632/store/shahzad-s-halal-food-293-grand-st-36483057",
