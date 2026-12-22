@@ -46,7 +46,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     {
       title: "The shop",
       items: [
-        { href: "/admin/people", label: "Logins", hint: "Who can get in" },
+        { href: "/admin/people", label: "Kitchen PIN", hint: "The shop's six digits" },
       ],
     },
   ];

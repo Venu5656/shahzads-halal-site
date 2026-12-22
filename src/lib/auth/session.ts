@@ -58,11 +58,12 @@ export async function validateSessionToken(token: string) {
    * A login switched off in the back office stops working HERE, on the very
    * next request, not at the next sign-in.
    *
-   * setLoginDisabled already deletes the session rows, so this is the
-   * narrower second check: a session created in the moment between the
-   * password being accepted and the switch being thrown would otherwise
-   * survive for its full fortnight. The shared tablet on the counter is
-   * exactly the session nobody will think to close.
+   * There is no screen that sets this today — the owner is the only
+   * back-office account, so there is nobody to switch off. The column and
+   * this check stay because they are the break-glass: setting disabledAt
+   * directly ends every session that account holds on the next request,
+   * which is what you want on the day an account has to be stopped and
+   * there is no time to ship a button.
    */
   if (session.user.disabledAt) {
     await prisma.session.deleteMany({ where: { id } });

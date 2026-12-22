@@ -101,12 +101,37 @@ async function signInAsOwner(page: Page) {
 }
 
 /** Tap a PIN into the keypad, choosing the shop first if there is a choice. */
+/**
+ * Tap a PIN in the way staff do, and do not let a dropped tap pass as a
+ * wrong PIN.
+ *
+ * The keypad submits itself on the sixth digit, so a click that lands
+ * before the page is interactive silently costs a digit — the form never
+ * submits, no attempt is recorded, and a test counting attempts fails
+ * somewhere else entirely. That is what made the lockout test flake.
+ *
+ * So: wait for the keypad before touching it, and check the dots agree
+ * with what was typed before expecting anything of the result.
+ */
 async function tapPin(page: Page, pin: string, shopName = who().shopName) {
   await page.goto("/kitchen");
+
+  const firstKey = page.getByRole("button", { name: pin[0]!, exact: true });
+  await firstKey.waitFor({ state: "visible" });
+
   const picker = page.getByLabel("Which shop");
   if (await picker.count()) await picker.selectOption({ label: shopName });
-  for (const digit of pin) {
+
+  for (const [i, digit] of [...pin].entries()) {
     await page.getByRole("button", { name: digit, exact: true }).click();
+    /*
+     * The dots are the only honest report of how many digits landed — but
+     * only up to the fifth. The keypad submits itself on the sixth and
+     * clears, so "6 of 6" is a state that may never be observable.
+     */
+    if (i < pin.length - 1) {
+      await expect(page.getByLabel(`${i + 1} of ${pin.length} digits`)).toBeVisible();
+    }
   }
 }
 
@@ -257,74 +282,29 @@ test("changing the PIN logs off the tablet that is already signed in", async ({ 
   await context.close();
 });
 
-test("the owner makes a manager, who can set a PIN but not make anybody", async ({
-  page,
-  browser,
-}) => {
-  const { manager } = who();
+/**
+ * The back office is the owner's, and the PIN screen is all it offers.
+ *
+ * Account management used to live here — create a manager, switch one off.
+ * The owner is the only person who opens the back office, so that was
+ * machinery for a situation that does not exist. This holds the screen to
+ * what it is now, so the forms do not quietly come back.
+ */
+test("the back office offers the PIN and no account management", async ({ page }) => {
   await signInAsOwner(page);
   await page.goto("/admin/people");
 
-  await page.getByLabel("Name", { exact: true }).fill("Manager A");
-  await page.getByLabel("Email", { exact: true }).fill(manager.email);
-  await page.getByLabel("Phone", { exact: true }).fill(manager.phone);
-  await page.getByLabel("Password", { exact: true }).fill(OWNER_PASSWORD);
-  await page.getByRole("button", { name: /create the manager/i }).click();
-  await expect(page.getByText(/open the manager area/i)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "The kitchen PIN" })).toBeVisible();
+  // Every shop gets a card. Not an exact-text match: the two that still
+  // hand customers to DoorDash carry a badge saying so, so their heading
+  // is more than just the name.
+  for (const shop of ["New Brunswick", "Sayreville", "Paterson"]) {
+    await expect(page.getByRole("button", { name: /set a pin|change the pin/i }).first()).toBeVisible();
+    await expect(page.getByText(shop).first()).toBeVisible();
+  }
 
-  const row = await prisma.user.findUniqueOrThrow({ where: { email: manager.email } });
-  expect(row.role).toBe("MANAGER");
-  // A manager belongs to the business, not to one shop.
-  expect(row.storeSlug).toBeNull();
-
-  const context = await browser.newContext();
-  const theirs = await context.newPage();
-  await signIn(theirs, manager.email, OWNER_PASSWORD);
-  await expect(theirs).toHaveURL(/\/admin$/);
-  await theirs.goto("/admin/people");
-
-  // They can set a PIN — a shop waiting on the owner is a shop that cannot
-  // open — but they cannot add anybody.
-  await expect(theirs.getByRole("heading", { name: "The kitchen PIN" })).toBeVisible();
-  await expect(theirs.getByRole("button", { name: /create the manager/i })).toHaveCount(0);
-  await expect(theirs.getByText(/added by the owner/i)).toBeVisible();
-
-  await context.close();
-});
-
-test("a manager cannot make a manager by calling the action directly", async ({ page }) => {
-  const { manager } = who();
-  await prisma.user.create({
-    data: {
-      name: "Manager A",
-      email: manager.email,
-      phone: manager.phone,
-      passwordHash: await hashPassword(OWNER_PASSWORD),
-      emailVerifiedAt: new Date(),
-      role: "MANAGER",
-    },
-  });
-
-  await signIn(page, manager.email, OWNER_PASSWORD);
-  await expect(page).toHaveURL(/\/admin$/);
-  await page.goto("/admin/people");
-
-  // There is no form for them, which is presentation. The server refusing is
-  // the part that matters, and loadPeople lists them nothing to act on.
+  // Nothing here makes, lists or disables an account.
   await expect(page.getByRole("button", { name: /create the manager/i })).toHaveCount(0);
-  const before = await prisma.user.count({ where: { role: "MANAGER" } });
-  expect(before).toBe(1);
-});
-
-test("the owner's own login is not on the list, so it cannot be switched off", async ({ page }) => {
-  await signInAsOwner(page);
-  await page.goto("/admin/people");
-
-  /*
-   * Matched on the address rather than the name: the side panel greets the
-   * signed-in owner by name on every screen. An owner row would be a way to
-   * lock the business out of its own back office.
-   */
+  await expect(page.getByRole("button", { name: /switch off/i })).toHaveCount(0);
   await expect(page.getByText(who().owner.email)).toHaveCount(0);
-  await expect(page.getByText(/your own login is not on this list/i)).toBeVisible();
 });
