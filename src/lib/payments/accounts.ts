@@ -54,16 +54,28 @@ export function accountForStore(slug: string): StripeAccount | null {
  * for the whole system before the owner has handed over a key — so callers
  * treat it as "we cannot charge here" rather than as an error.
  *
- * The `sk_` check is not decoration: a half-filled variable, an empty
- * string, or a publishable key pasted into the wrong box all reach this
- * point looking plausible, and all of them fail at Stripe with a message
- * the customer should never see.
+ * Two prefixes are accepted, and the difference matters:
+ *
+ *   sk_  a standard secret key — can do anything the account can
+ *   rk_  a RESTRICTED key, scoped to named permissions
+ *
+ * A restricted key is the better one to be given. This integration calls
+ * exactly two endpoints — create a Checkout Session, create a Refund — so
+ * a key limited to those two can do nothing else if it ever leaks: no
+ * reading the customer list, no moving a payout, no changing a bank
+ * account.
+ *
+ * The check is not decoration. A half-filled variable, an empty string,
+ * or a PUBLISHABLE key (pk_) pasted into the wrong box all arrive here
+ * looking plausible, and all of them would fail at Stripe with a message
+ * no customer should ever see.
  */
 export function secretKeyForStore(slug: string): string | null {
   const account = accountForStore(slug);
   if (!account) return null;
   const key = process.env[secretKeyVar(account)];
-  return key && key.startsWith("sk_") ? key : null;
+  const usable = key?.startsWith("sk_") || key?.startsWith("rk_");
+  return usable ? key! : null;
 }
 
 /** The signing secret for one account's webhook endpoint. */

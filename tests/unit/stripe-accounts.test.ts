@@ -110,6 +110,26 @@ describe("finding the key", () => {
     }
   });
 
+  /*
+   * Stripe hands out restricted keys now, and the owner was given one.
+   * They are the better kind to use here — scoped to the two endpoints
+   * this integration calls and useless for anything else — so they have
+   * to be accepted, while a publishable key still must not be.
+   */
+  it("accepts a restricted key as well as a secret one", () => {
+    process.env.STRIPE_SECRET_KEY_OWNER_A = "rk_live_restricted";
+    expect(secretKeyForStore("new-brunswick")).toBe("rk_live_restricted");
+    expect(stripeConfiguredForStore("new-brunswick")).toBe(true);
+
+    process.env.STRIPE_SECRET_KEY_OWNER_A = "sk_live_standard";
+    expect(secretKeyForStore("new-brunswick")).toBe("sk_live_standard");
+  });
+
+  it("still refuses a publishable key, which is the easy one to paste by mistake", () => {
+    process.env.STRIPE_SECRET_KEY_OWNER_A = "pk_live_definitely_wrong";
+    expect(secretKeyForStore("new-brunswick")).toBeNull();
+  });
+
   it("takes no payment anywhere when nothing is configured", () => {
     for (const shop of STORES) {
       expect(stripeConfiguredForStore(shop.slug), shop.slug).toBe(false);
