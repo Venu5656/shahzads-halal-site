@@ -51,6 +51,13 @@ export default async function AdminOrdersPage({
   ]);
 
   /*
+   * Counted from the tickets on screen rather than asked of the database
+   * again. The chime reads this, and it must agree with what the kitchen
+   * is looking at — see LiveQueue.
+   */
+  const unaccepted = tickets.filter((t) => t.status === "PAID").length;
+
+  /*
    * The stop switch lives here, beside the queue.
    *
    * It is the control somebody reaches for while looking at a screen full
@@ -85,7 +92,7 @@ export default async function AdminOrdersPage({
       <LiveQueue
         shop={store.slug}
         version={pulse.v}
-        waiting={pulse.waiting}
+        waiting={unaccepted}
         intervalMs={MANAGER_REFRESH_MS}
         sound={false}
       />

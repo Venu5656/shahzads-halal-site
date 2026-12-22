@@ -29,29 +29,25 @@ const LIVE = ["PAID", "CONFIRMED", "PREPARING", "READY"] as const;
 export type QueuePulse = {
   /** Changes whenever the queue does. Compared as an opaque string. */
   v: string;
-  /**
-   * Orders paid for and not yet accepted.
-   *
-   * Drives the sound, and is separate from `v` on purpose: the chime must
-   * ring for a NEW ticket, not for somebody marking an old one ready.
-   */
-  waiting: number;
 };
 
 export async function queuePulse(storeSlug: StoreSlug): Promise<QueuePulse> {
-  const [all, waiting] = await Promise.all([
-    prisma.order.aggregate({
-      where: { storeSlug, status: { in: [...LIVE] } },
-      _count: { _all: true },
-      _max: { updatedAt: true },
-    }),
-    prisma.order.count({ where: { storeSlug, status: "PAID" } }),
-  ]);
+  /*
+   * One aggregate, and nothing else.
+   *
+   * This used to count unaccepted orders too, to drive the chime. It does
+   * not any more: how many are waiting is visible in the tickets the page
+   * has already rendered, so counting them again here was a second query
+   * every ten seconds per tablet, forever, to learn something the screen
+   * already knew.
+   */
+  const all = await prisma.order.aggregate({
+    where: { storeSlug, status: { in: [...LIVE] } },
+    _count: { _all: true },
+    _max: { updatedAt: true },
+  });
 
-  return {
-    v: `${all._count._all}:${all._max.updatedAt?.getTime() ?? 0}`,
-    waiting,
-  };
+  return { v: `${all._count._all}:${all._max.updatedAt?.getTime() ?? 0}` };
 }
 
 /**

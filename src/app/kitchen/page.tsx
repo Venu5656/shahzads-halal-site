@@ -122,11 +122,18 @@ export default async function KitchenPage({
     shopsTakingOrders(),
   ]);
 
+  /*
+   * Counted from the tickets on screen rather than asked of the database
+   * again. The chime reads this, and it must agree with what the kitchen
+   * is looking at — see LiveQueue.
+   */
+  const unaccepted = tickets.filter((t) => t.status === "PAID").length;
+
   return (
     <main className="mx-auto max-w-[1400px] px-4 py-5">
       {/* New tickets arrive on their own, and ring. Nothing is drawn unless
           the connection drops or the browser is refusing to make noise. */}
-      <LiveQueue version={pulse.v} waiting={pulse.waiting} intervalMs={KITCHEN_REFRESH_MS} />
+      <LiveQueue version={pulse.v} waiting={unaccepted} intervalMs={KITCHEN_REFRESH_MS} />
       <OrderQueue
         tickets={tickets}
         store={store}
