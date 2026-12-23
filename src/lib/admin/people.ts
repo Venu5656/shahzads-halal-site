@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { setKitchenPin } from "@/lib/auth/kitchen-pin";
+import { stripeConfiguredForStore } from "@/lib/payments/accounts";
 import { endAllKitchenSessions } from "@/lib/auth/kitchen-session";
 import { requestMeta } from "@/lib/auth/request";
 import { isStoreSlug, storeBySlug } from "@/lib/stores";
@@ -70,5 +71,78 @@ export async function changeKitchenPin(_prev: unknown, raw: FormData): Promise<P
   return {
     ok: true,
     notice: `${storeBySlug(storeSlug).name}'s PIN is changed. Any tablet still signed in there has been logged off.`,
+  };
+}
+
+/**
+ * Switch a shop onto this system, or back off it.
+ *
+ * The rollout control. Until now the flag was enforced in six places and
+ * set by nothing but a migration, so turning a shop on meant a deploy —
+ * which is also what forced New Brunswick live the instant its migration
+ * ran, with no chance to check anything first.
+ *
+ * **It refuses to switch a shop on that cannot actually serve.** Two
+ * things have to be true, and both failures look identical to the
+ * customer — an order they placed and paid for that never becomes food:
+ *
+ *   * a kitchen PIN, or nobody at that shop can open the order screen and
+ *     a paid ticket is invisible to the counter;
+ *   * a Stripe key for that shop's owner, or the checkout cannot take the
+ *     money and the order expires unpaid five minutes later.
+ *
+ * Switching OFF is never blocked. That is the way back, and a way back
+ * with conditions on it is not one.
+ */
+export async function setShopTakesOrders(_prev: unknown, raw: FormData): Promise<PeopleResult> {
+  const actor = await requireRole(BACK_OFFICE_ROLES, "/admin/people");
+  const storeSlug = String(raw.get("storeSlug") ?? "");
+  const on = raw.get("on") === "1";
+
+  if (!isStoreSlug(storeSlug)) return { ok: false, error: "Which shop?" };
+  const shop = storeBySlug(storeSlug);
+
+  if (on) {
+    const settings = await prisma.storeSettings.findUnique({
+      where: { storeSlug },
+      select: { kitchenPinHash: true },
+    });
+    if (!settings?.kitchenPinHash) {
+      return {
+        ok: false,
+        error: `Set ${shop.name}'s kitchen PIN first — without it nobody there can see an order.`,
+      };
+    }
+    if (!stripeConfiguredForStore(storeSlug)) {
+      return {
+        ok: false,
+        error: `${shop.name} has no Stripe account connected, so it cannot take the money.`,
+      };
+    }
+  }
+
+  await prisma.storeSettings.update({
+    where: { storeSlug },
+    data: { takesOrdersHere: on },
+  });
+
+  const meta = await requestMeta();
+  await prisma.auditLog.create({
+    data: {
+      actorId: actor.id,
+      action: on ? "shop.takes-orders.on" : "shop.takes-orders.off",
+      entityType: "StoreSettings",
+      entityId: storeSlug,
+      ipHash: meta.ipHash,
+    },
+  });
+
+  // Every surface that draws a basket, quotes a price or takes an order.
+  revalidatePath("/", "layout");
+  return {
+    ok: true,
+    notice: on
+      ? `${shop.name} is now taking orders on this site.`
+      : `${shop.name} is back to its own ordering page. Nothing here can take an order for it.`,
   };
 }

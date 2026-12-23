@@ -7,7 +7,7 @@ import { KitchenPinCard, type PinStatus } from "@/components/admin/KitchenPinCar
 import { STORES } from "@/lib/stores";
 
 export const metadata: Metadata = {
-  title: "Kitchen PIN · Shahzad's Halal Food",
+  title: "Shops · Shahzad's Halal Food",
   robots: { index: false, follow: false },
 };
 
@@ -43,6 +43,7 @@ export default async function KitchenPinPage() {
       setAt: row?.setAt?.toISOString() ?? null,
       setByName: row?.setByName ?? null,
       takesOrdersHere: row?.takesOrdersHere ?? false,
+      stripeReady: row?.stripeReady ?? false,
     };
   });
 
@@ -59,10 +60,11 @@ export default async function KitchenPinPage() {
         <Link href="/admin" className="text-[14px] underline opacity-70">
           ← Manager area
         </Link>
-        <h1 className="mt-2 text-[28px] font-bold leading-tight">The kitchen PIN</h1>
+        <h1 className="mt-2 text-[28px] font-bold leading-tight">Shops</h1>
         <p className="mt-1.5 text-[15px] opacity-70">
-          Six digits per shop. Whoever is on shift taps it in before opening and taps log off at
-          close — the same PIN each day until you change it.
+          Each shop&rsquo;s kitchen PIN, and whether it takes its orders here or hands customers
+          to its own DoorDash page. A shop needs both a PIN and a Stripe account before it can be
+          switched on.
         </p>
       </header>
 

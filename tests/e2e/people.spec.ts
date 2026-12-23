@@ -294,7 +294,7 @@ test("the back office offers the PIN and no account management", async ({ page }
   await signInAsOwner(page);
   await page.goto("/admin/people");
 
-  await expect(page.getByRole("heading", { name: "The kitchen PIN" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Shops", exact: true })).toBeVisible();
   // Every shop gets a card. Not an exact-text match: the two that still
   // hand customers to DoorDash carry a badge saying so, so their heading
   // is more than just the name.
@@ -307,4 +307,55 @@ test("the back office offers the PIN and no account management", async ({ page }
   await expect(page.getByRole("button", { name: /create the manager/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /switch off/i })).toHaveCount(0);
   await expect(page.getByText(who().owner.email)).toHaveCount(0);
+});
+
+/**
+ * A shop cannot be switched on until it can actually serve.
+ *
+ * The two refusals matter because both failures look identical from a
+ * customer's seat: an order placed and paid for that never becomes food.
+ * Without a PIN nobody at the shop can see the ticket; without a Stripe
+ * account the money cannot be taken and the order expires unpaid.
+ *
+ * This is also what makes a calm launch possible — deploy with the shop
+ * still handing customers to DoorDash, set the PIN, check everything,
+ * and only then flip it on.
+ */
+test("a shop will not go live without a PIN and a Stripe account", async ({ page }) => {
+  const shop = who().shop;
+  const shopName = who().shopName;
+
+  // No PIN, and no Stripe key for owner B's shops in this suite.
+  await prisma.storeSettings.update({
+    where: { storeSlug: shop },
+    data: { takesOrdersHere: false, kitchenPinHash: null },
+  });
+
+  await signInAsOwner(page);
+  await page.goto("/admin/people");
+
+  const card = page.locator("li").filter({ hasText: shopName }).first();
+  await expect(card.getByText("hands over to DoorDash")).toBeVisible();
+
+  // The button is there, and refuses to be pressed.
+  const go = card.getByRole("button", { name: "Start taking orders here" });
+  await expect(go).toBeDisabled();
+  await expect(card.getByText(/no kitchen PIN/i)).toBeVisible();
+
+  // Giving it a PIN is not enough on its own — the money still cannot move.
+  await givePin(PIN);
+  await page.reload();
+  const withPin = page.locator("li").filter({ hasText: shopName }).first();
+  await expect(withPin.getByRole("button", { name: "Start taking orders here" })).toBeDisabled();
+  await expect(withPin.getByText(/no Stripe account/i)).toBeVisible();
+
+  // And it is still handing its customers to DoorDash, untouched.
+  const settings = await prisma.storeSettings.findUniqueOrThrow({
+    where: { storeSlug: shop },
+    select: { takesOrdersHere: true },
+  });
+  expect(settings.takesOrdersHere).toBe(false);
+
+  // Leave the PIN as the other tests in this file expect to find it.
+  await givePin(PIN);
 });

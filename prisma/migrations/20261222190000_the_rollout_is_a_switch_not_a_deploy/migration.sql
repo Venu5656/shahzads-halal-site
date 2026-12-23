@@ -1,0 +1,17 @@
+-- Nobody goes live because a migration ran.
+--
+-- An earlier migration switched New Brunswick on the moment it was
+-- applied, which made the deploy and the launch the same event. There was
+-- no way to ship the code, set the shop's kitchen PIN, check the money
+-- moves and only then open the doors — the doors opened first, with the
+-- PIN still unset and nobody able to see a ticket.
+--
+-- The back office has a switch for this now, and it refuses to turn a shop
+-- on until that shop has both a kitchen PIN and a Stripe account. So the
+-- deploy lands quiet: every shop keeps handing its customers to its own
+-- DoorDash page exactly as before, and somebody decides, afterwards and on
+-- purpose, when New Brunswick starts taking orders here.
+--
+-- Deliberately ALL shops, not just New Brunswick. A deploy should never be
+-- the thing that opens a till.
+UPDATE "StoreSettings" SET "takesOrdersHere" = false;

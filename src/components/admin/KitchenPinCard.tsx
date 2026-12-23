@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { FormAlert } from "@/components/ui/form";
-import { changeKitchenPin } from "@/lib/admin/people";
+import { changeKitchenPin, setShopTakesOrders } from "@/lib/admin/people";
 import { PIN_LENGTH } from "@/lib/auth/pin-policy";
 
 export type PinStatus = {
@@ -12,6 +12,8 @@ export type PinStatus = {
   setAt: string | null;
   setByName: string | null;
   takesOrdersHere: boolean;
+  /** Whether this shop's owner has a Stripe key configured. */
+  stripeReady: boolean;
 };
 
 /**
@@ -28,8 +30,15 @@ export type PinStatus = {
  */
 export function KitchenPinCard({ shop }: { shop: PinStatus }) {
   const [state, action, pending] = useActionState(changeKitchenPin, undefined);
+  const [liveState, liveAction, flipping] = useActionState(setShopTakesOrders, undefined);
   const [open, setOpen] = useState(false);
   const [pin, setPin] = useState("");
+
+  // Both failures look the same to a customer: an order paid for that
+  // never becomes food. So neither is allowed to be the thing you find
+  // out about afterwards.
+  const ready = shop.isSet && shop.stripeReady;
+  const result = state ?? liveState;
 
   return (
     <li
@@ -40,12 +49,17 @@ export function KitchenPinCard({ shop }: { shop: PinStatus }) {
         <div>
           <p className="text-[16px] font-semibold">
             {shop.name}
-            {!shop.takesOrdersHere && (
-              <span className="ml-2 rounded-full border px-2 py-0.5 text-[12px] font-normal opacity-70"
-                style={{ borderColor: "var(--line-strong)" }}>
-                not taking orders here yet
-              </span>
-            )}
+            <span
+              className="ml-2 rounded-full px-2 py-0.5 text-[12px] font-semibold"
+              style={{
+                background: shop.takesOrdersHere
+                  ? "rgb(226 58 47 / 0.16)"
+                  : "rgb(246 236 220 / 0.08)",
+                color: shop.takesOrdersHere ? "var(--ink)" : "var(--muted)",
+              }}
+            >
+              {shop.takesOrdersHere ? "taking orders here" : "hands over to DoorDash"}
+            </span>
           </p>
           <p className="mt-1 text-[13px] opacity-65">
             {shop.isSet ? (
@@ -121,9 +135,60 @@ export function KitchenPinCard({ shop }: { shop: PinStatus }) {
         </form>
       )}
 
-      {state ? (
+      {/*
+        * The rollout switch.
+        *
+        * Separate from the nightly pause on the orders screen, and worded
+        * so nobody confuses them: this decides whether the shop is on
+        * this system at all, and off means its customers go to DoorDash
+        * exactly as they always have.
+        */}
+      <div className="mt-3 border-t pt-3" style={{ borderColor: "var(--line)" }}>
+        {shop.takesOrdersHere ? (
+          <form action={liveAction} className="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="storeSlug" value={shop.slug} />
+            <input type="hidden" name="on" value="0" />
+            <button
+              type="submit"
+              disabled={flipping}
+              className="rounded-lg border px-3 py-1.5 text-[13px] font-semibold disabled:opacity-60"
+              style={{ borderColor: "var(--line-strong)" }}
+            >
+              {flipping ? "Switching…" : "Stop taking orders here"}
+            </button>
+            <span className="text-[13px] opacity-65">
+              Sends customers back to this shop&rsquo;s own DoorDash page.
+            </span>
+          </form>
+        ) : (
+          <form action={liveAction} className="flex flex-wrap items-center gap-3">
+            <input type="hidden" name="storeSlug" value={shop.slug} />
+            <input type="hidden" name="on" value="1" />
+            <button
+              type="submit"
+              disabled={flipping || !ready}
+              className="rounded-lg px-3 py-1.5 text-[13px] font-bold text-white disabled:opacity-40"
+              style={{ background: "var(--accent)" }}
+            >
+              {flipping ? "Switching…" : "Start taking orders here"}
+            </button>
+            <span className="text-[13px] opacity-65">
+              {ready
+                ? "Customers will order and pay on this site."
+                : `Not ready: ${[
+                    !shop.isSet ? "no kitchen PIN" : null,
+                    !shop.stripeReady ? "no Stripe account" : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}`}
+            </span>
+          </form>
+        )}
+      </div>
+
+      {result ? (
         <div className="mt-3">
-          {state.ok ? <FormAlert notice={state.notice} /> : <FormAlert error={state.error} />}
+          {result.ok ? <FormAlert notice={result.notice} /> : <FormAlert error={result.error} />}
         </div>
       ) : null}
     </li>

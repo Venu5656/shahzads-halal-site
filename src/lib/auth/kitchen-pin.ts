@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword, decoyVerify } from "./password";
 import { requestMeta } from "./request";
 import { decidePinAttempt, pinLockoutMessage, pinProblem } from "./pin-policy";
 import type { StoreSlug } from "@/lib/stores";
+import { stripeConfiguredForStore } from "@/lib/payments/accounts";
 
 /**
  * One six-digit PIN per shop, which is the whole of the shop-floor login.
@@ -105,7 +106,14 @@ export async function checkKitchenPin(storeSlug: StoreSlug, pin: string): Promis
   return { ok: true };
 }
 
-/** Which shops have a PIN, for the manager's screen. */
+/**
+ * What each shop still needs before it can serve, for the rollout screen.
+ *
+ * The two readiness facts travel together because they fail the same way
+ * from a customer's seat: an order placed and paid for that never becomes
+ * food. No PIN and the counter cannot see the ticket; no Stripe key and
+ * the money cannot be taken.
+ */
 export async function kitchenPinStatus() {
   const rows = await prisma.storeSettings.findMany({
     select: {
@@ -122,5 +130,6 @@ export async function kitchenPinStatus() {
     setAt: r.kitchenPinSetAt,
     setByName: r.kitchenPinSetByName,
     takesOrdersHere: r.takesOrdersHere,
+    stripeReady: stripeConfiguredForStore(r.storeSlug),
   }));
 }
