@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { makePrinterKey } from "@/lib/admin/people";
+import { makePrinterKey, sendTestTicket } from "@/lib/admin/people";
 
 /**
  * One shop's ticket printer, on the manager's screen.
@@ -30,6 +30,14 @@ export type PrinterState = {
   lastSeenLabel: string | null;
   /** Heard from recently enough to call it plugged in. */
   online: boolean;
+  /**
+   * Something posted here recently with the wrong key.
+   *
+   * The distinction that cost an hour the first night: a printer that is
+   * reaching us but mistyped looks exactly like a printer that is not
+   * reaching us, unless the screen says so.
+   */
+  wrongKeyLabel: string | null;
   /** The printer's own last complaint, already in English. */
   fault: string | null;
   waiting: number;
@@ -38,6 +46,7 @@ export type PrinterState = {
 
 export function PrinterCard({ printer }: { printer: PrinterState }) {
   const [state, action, pending] = useActionState(makePrinterKey, undefined);
+  const [test, testAction, testing] = useActionState(sendTestTicket, undefined);
 
   return (
     <li className="rounded-2xl border p-4" style={{ borderColor: "var(--line)" }}>
@@ -126,6 +135,28 @@ export function PrinterCard({ printer }: { printer: PrinterState }) {
           </span>
         )}
       </form>
+
+      {printer.configured && (
+        <form action={testAction} className="mt-2.5">
+          <input type="hidden" name="storeSlug" value={printer.slug} />
+          <button
+            type="submit"
+            disabled={testing}
+            className="rounded-full border px-4 py-2 text-[13.5px] font-semibold disabled:opacity-50"
+            style={{ borderColor: "var(--line-strong)" }}
+          >
+            {testing ? "Queuing…" : "Print a test ticket"}
+          </button>
+          {test && (
+            <p
+              className="mt-2 text-[13px] font-semibold"
+              style={{ color: test.ok ? "var(--ink)" : "var(--accent)" }}
+            >
+              {test.ok ? test.notice : test.error}
+            </p>
+          )}
+        </form>
+      )}
     </li>
   );
 }
@@ -140,6 +171,9 @@ export function PrinterCard({ printer }: { printer: PrinterState }) {
 function Health({ printer }: { printer: PrinterState }) {
   if (!printer.configured) {
     return <Pill tone="idle">No printer set up</Pill>;
+  }
+  if (printer.wrongKeyLabel) {
+    return <Pill tone="bad">A printer is reaching us with the wrong ID</Pill>;
   }
   if (!printer.lastSeenLabel) {
     return <Pill tone="warn">Waiting for the printer to check in</Pill>;

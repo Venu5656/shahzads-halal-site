@@ -6,7 +6,7 @@ import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { setKitchenPin } from "@/lib/auth/kitchen-pin";
 import { stripeConfiguredForStore } from "@/lib/payments/accounts";
 import { endAllKitchenSessions } from "@/lib/auth/kitchen-session";
-import { issuePrinterKey } from "@/lib/printing/queue";
+import { enqueueTestTicket, issuePrinterKey } from "@/lib/printing/queue";
 import { requestMeta } from "@/lib/auth/request";
 import { isStoreSlug, storeBySlug } from "@/lib/stores";
 
@@ -74,6 +74,36 @@ export async function makePrinterKey(_prev: unknown, raw: FormData): Promise<Pri
     key,
     shopName: storeBySlug(storeSlug).name,
     url: `${siteUrl()}/api/print/${storeSlug}`,
+  };
+}
+
+/**
+ * Put a test ticket in the queue.
+ *
+ * Wanted within an hour of the first printer being set up, when the only
+ * way to find out whether any of it worked was to place a real order and
+ * pay for it with a real card. It proves the last and least testable link
+ * — that paper physically comes out — without involving a customer.
+ */
+export async function sendTestTicket(_prev: unknown, raw: FormData): Promise<PeopleResult> {
+  await requireRole(BACK_OFFICE_ROLES, "/admin/people");
+  const storeSlug = String(raw.get("storeSlug") ?? "");
+  if (!isStoreSlug(storeSlug)) return { ok: false, error: "Which shop?" };
+
+  const settings = await prisma.storeSettings.findUnique({
+    where: { storeSlug },
+    select: { printerKeyHash: true },
+  });
+  if (!settings?.printerKeyHash) {
+    return { ok: false, error: "Set the printer up first — it has no key yet." };
+  }
+
+  await enqueueTestTicket(storeSlug);
+  revalidatePath("/admin/people");
+  return {
+    ok: true,
+    notice:
+      "Test ticket queued. It should print within about ten seconds — if it does not, the printer is not reaching this site.",
   };
 }
 

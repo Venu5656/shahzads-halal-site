@@ -183,6 +183,54 @@ export async function issuePrinterKey(storeSlug: StoreSlug): Promise<string> {
   return key;
 }
 
+/**
+ * A printer posted here with the wrong key.
+ *
+ * The caller is still answered with silence — that part was right, and
+ * changing it would hand somebody guessing keys a way to tell a
+ * configured shop from an unconfigured one. What was wrong was that the
+ * MANAGER could not tell either, so a mistyped ID and an unplugged
+ * printer produced the same screen and sent somebody looking at the
+ * wrong thing.
+ *
+ * Only recorded for a shop that has a key set, or every stray internet
+ * scan would raise an alarm about a printer that does not exist. Written
+ * at most once a minute, because this is an unauthenticated path and must
+ * not become a way to make us write to the database in a loop.
+ */
+export async function notePrinterRejected(storeSlug: string): Promise<void> {
+  const now = new Date();
+  await prisma.storeSettings.updateMany({
+    where: {
+      storeSlug,
+      printerKeyHash: { not: null },
+      OR: [
+        { printerRejectedAt: null },
+        { printerRejectedAt: { lt: new Date(now.getTime() - SEEN_WRITE_EVERY_MS) } },
+      ],
+    },
+    data: { printerRejectedAt: now },
+  });
+}
+
+/**
+ * A ticket that belongs to no order, to prove the paper comes out.
+ *
+ * Wanted the first evening, when the only way to find out whether any of
+ * this worked was to place a real order and pay for it.
+ */
+export async function enqueueTestTicket(storeSlug: StoreSlug): Promise<void> {
+  const body = ticketXml({
+    orderNumber: "TEST",
+    placedAt: shopTime(new Date()),
+    customerName: "Test ticket",
+    customerPhone: "Nobody is waiting for this",
+    lines: [{ quantity: 1, name: "If you are holding this, printing works", options: [], note: null }],
+    note: null,
+  });
+  await prisma.printJob.create({ data: { storeSlug, orderId: null, body } });
+}
+
 export type ClaimedJob = { id: string; body: string };
 
 /**
@@ -356,6 +404,7 @@ export async function printerBoard(
     configured: boolean;
     lastSeenLabel: string | null;
     online: boolean;
+    wrongKeyLabel: string | null;
     fault: string | null;
     waiting: number;
     failed: number;
@@ -371,6 +420,12 @@ export async function printerBoard(
         configured: status.configured,
         lastSeenLabel: status.lastSeenAt ? agoLabel(status.lastSeenAt, now) : null,
         online: status.lastSeenAt ? now - status.lastSeenAt.getTime() < ONLINE_WITHIN_MS : false,
+        // Only worth saying while it is still happening. A rejection from
+        // last Tuesday is history, not a fault.
+        wrongKeyLabel:
+          status.rejectedAt && now - status.rejectedAt.getTime() < ONLINE_WITHIN_MS
+            ? agoLabel(status.rejectedAt, now)
+            : null,
         fault: status.fault,
         waiting: status.waiting,
         failed: status.failed,
@@ -383,7 +438,13 @@ export async function printerStatus(storeSlug: StoreSlug) {
   const [settings, waiting, failed] = await Promise.all([
     prisma.storeSettings.findUnique({
       where: { storeSlug },
-      select: { printerKeyHash: true, printerKeySetAt: true, printerSeenAt: true, printerFault: true },
+      select: {
+        printerKeyHash: true,
+        printerKeySetAt: true,
+        printerSeenAt: true,
+        printerRejectedAt: true,
+        printerFault: true,
+      },
     }),
     prisma.printJob.count({ where: { storeSlug, printedAt: null, failedAt: null } }),
     prisma.printJob.count({ where: { storeSlug, failedAt: { not: null } } }),
@@ -393,6 +454,7 @@ export async function printerStatus(storeSlug: StoreSlug) {
     configured: Boolean(settings?.printerKeyHash),
     keySetAt: settings?.printerKeySetAt ?? null,
     lastSeenAt: settings?.printerSeenAt ?? null,
+    rejectedAt: settings?.printerRejectedAt ?? null,
     fault: settings?.printerFault ?? null,
     waiting,
     failed,

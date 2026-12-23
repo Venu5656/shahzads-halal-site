@@ -88,7 +88,12 @@ test.beforeEach(async () => {
   key = randomBytes(12).toString("hex");
   await prisma.storeSettings.update({
     where: { storeSlug: SHOP },
-    data: { printerKeyHash: sha256(key), printerSeenAt: null, printerFault: null },
+    data: {
+      printerKeyHash: sha256(key),
+      printerSeenAt: null,
+      printerFault: null,
+      printerRejectedAt: null,
+    },
   });
   await prisma.printJob.deleteMany({ where: { storeSlug: SHOP } });
 });
@@ -224,4 +229,58 @@ test("polling is what proves the printer is plugged in", async ({ request }) => 
 
   const after = await prisma.storeSettings.findUniqueOrThrow({ where: { storeSlug: SHOP } });
   expect(after.printerSeenAt).not.toBeNull();
+});
+
+/*
+ * The diagnostics, which exist because the first real setup was impossible
+ * to debug from the screen.
+ */
+
+test("a printer with the wrong ID is told nothing but the manager is told", async ({ request }) => {
+  await poll(request, "ffffffffffffffffffffffff");
+
+  const settings = await prisma.storeSettings.findUniqueOrThrow({ where: { storeSlug: SHOP } });
+  // Still refused in silence — the caller learns nothing.
+  expect(settings.printerSeenAt).toBeNull();
+  // But it is no longer indistinguishable from no printer at all.
+  expect(settings.printerRejectedAt).not.toBeNull();
+});
+
+test("a shop with no key set records no alarm about a printer it does not have", async ({
+  request,
+}) => {
+  await prisma.storeSettings.update({
+    where: { storeSlug: SHOP },
+    data: { printerKeyHash: null, printerRejectedAt: null },
+  });
+
+  await poll(request, "ffffffffffffffffffffffff");
+
+  const settings = await prisma.storeSettings.findUniqueOrThrow({ where: { storeSlug: SHOP } });
+  expect(settings.printerRejectedAt).toBeNull();
+});
+
+test("a test ticket prints without anybody having to place an order", async ({ request }) => {
+  await prisma.printJob.create({
+    data: {
+      storeSlug: SHOP,
+      orderId: null,
+      body: ticketXml({
+        orderNumber: "TEST",
+        placedAt: "Fri, 11:42 PM",
+        customerName: "Test ticket",
+        customerPhone: "Nobody is waiting for this",
+        lines: [{ quantity: 1, name: "If you are holding this, printing works", options: [], note: null }],
+        note: null,
+      }),
+    },
+  });
+
+  const { body } = await poll(request, key);
+  expect(body).toContain("TEST");
+  expect(body).toContain("printing works");
+
+  await report(request, key, true);
+  const job = await prisma.printJob.findFirstOrThrow({ where: { storeSlug: SHOP, orderId: null } });
+  expect(job.printedAt).not.toBeNull();
 });

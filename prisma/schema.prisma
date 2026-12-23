@@ -760,6 +760,15 @@ model StoreSettings {
   /// like a quiet night, which is the failure this column exists to make
   /// visible. Written at most once a minute, not once a poll.
   printerSeenAt       DateTime?
+  /// When a printer last posted here with the WRONG key.
+  ///
+  /// Added after an hour of debugging a silent printer. Refusing a bad key
+  /// quietly is right — it tells somebody guessing keys nothing — but it
+  /// made "a printer is reaching us with the wrong ID" look identical to
+  /// "no printer is reaching us at all", which are two different problems
+  /// with two different fixes. The refusal stays silent to the caller; it
+  /// just stops being silent to the manager.
+  printerRejectedAt   DateTime?
   /// What the printer last complained about, in its own words, cleared the
   /// moment a ticket prints. Out of paper is the common one.
   printerFault        String?
@@ -932,8 +941,11 @@ model WebhookEvent {
 model PrintJob {
   id        String @id @default(cuid())
   storeSlug String
-  orderId   String
-  order     Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Null for a test ticket, which belongs to no order — it exists so a
+  /// shop can prove the paper comes out without having to take somebody's
+  /// money first.
+  orderId   String?
+  order     Order?  @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   /// The ePOS-Print XML, rendered when the job was made rather than when it
   /// is collected. The ticket is a snapshot of what the kitchen agreed to

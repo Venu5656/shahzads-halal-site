@@ -3,6 +3,7 @@ import { printRequestInfo, readPrintResult } from "@/lib/printing/epos";
 import {
   claimNextJob,
   printerBelongsTo,
+  notePrinterRejected,
   recordPrintResult,
   touchPrinterSeen,
 } from "@/lib/printing/queue";
@@ -81,8 +82,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
      * shop exists or whether a printer is configured.
      *
      * The manager's screen is where this becomes visible: a configured
-     * printer that is never "last seen" is a printer whose key is wrong.
+     * printer that is never "last seen" is a printer whose key is wrong —
+     * and since that reads identically to no printer at all, the refusal
+     * is recorded so the manager's screen can say which it is.
      */
+    await notePrinterRejected(shop);
     return nothingToPrint();
   }
 
