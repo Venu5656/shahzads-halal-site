@@ -4,6 +4,8 @@ import "../../kuro.css";
 import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { kitchenPinStatus } from "@/lib/auth/kitchen-pin";
 import { KitchenPinCard, type PinStatus } from "@/components/admin/KitchenPinCard";
+import { PrinterCard, type PrinterState } from "@/components/admin/PrinterCard";
+import { printerBoard } from "@/lib/printing/queue";
 import { STORES } from "@/lib/stores";
 
 export const metadata: Metadata = {
@@ -54,6 +56,8 @@ export default async function KitchenPinPage() {
    */
   const liveWithoutPin = shops.filter((s) => s.takesOrdersHere && !s.isSet);
 
+  const printers: PrinterState[] = await printerBoard(STORES);
+
   return (
     <main className="mx-auto max-w-[860px] px-4 py-8">
       <header className="mb-6">
@@ -86,6 +90,20 @@ export default async function KitchenPinPage() {
       <ul className="flex flex-col gap-3">
         {shops.map((s) => (
           <KitchenPinCard key={s.slug} shop={s} />
+        ))}
+      </ul>
+
+      <h2 className="mt-9 text-[22px] font-bold">Ticket printers</h2>
+      <p className="mt-1.5 mb-4 text-[15px] opacity-70">
+        A ticket prints the moment the kitchen accepts an order. The printer asks this site for
+        work every few seconds, so it keeps printing whether or not anybody is looking at the
+        tablet — but it also means a printer that has been unplugged looks exactly like a quiet
+        night. That is what the line beside each shop is for.
+      </p>
+
+      <ul className="flex flex-col gap-3">
+        {printers.map((p) => (
+          <PrinterCard key={p.slug} printer={p} />
         ))}
       </ul>
 

@@ -5,6 +5,7 @@ import type { OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireKitchen } from "@/lib/auth/dal";
 import { reverseOrderPoints } from "@/lib/loyalty/ledger";
+import { enqueueTicket } from "@/lib/printing/queue";
 import { sendOrderConfirmed, sendOrderReady } from "./notify";
 import { applyRefund } from "./refund-core";
 
@@ -91,7 +92,21 @@ export async function acceptOrder(orderId: string): Promise<ActionResult> {
   const result = await advance(orderId, "PAID", "CONFIRMED", "confirmedAt");
   // Only on a move this caller actually made. `advance` reports count 0 when
   // somebody else got there first, and that person's tap sends the email.
-  if (result.ok) await sendOrderConfirmed(orderId);
+  if (result.ok) {
+    await sendOrderConfirmed(orderId);
+    /*
+     * And the paper ticket, if that shop has a printer.
+     *
+     * Here rather than anywhere else for the same reason the receipt is
+     * here: accepting is the moment the kitchen takes the order on, and a
+     * ticket printed when the card cleared would be a ticket for food
+     * nobody had agreed to cook yet.
+     *
+     * Queued, not printed — the printer collects it on its next poll. It
+     * cannot fail this action: see enqueueTicket.
+     */
+    await enqueueTicket(orderId);
+  }
   return result;
 }
 

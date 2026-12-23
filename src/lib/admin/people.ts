@@ -6,6 +6,7 @@ import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { setKitchenPin } from "@/lib/auth/kitchen-pin";
 import { stripeConfiguredForStore } from "@/lib/payments/accounts";
 import { endAllKitchenSessions } from "@/lib/auth/kitchen-session";
+import { issuePrinterKey } from "@/lib/printing/queue";
 import { requestMeta } from "@/lib/auth/request";
 import { isStoreSlug, storeBySlug } from "@/lib/stores";
 
@@ -26,6 +27,66 @@ import { isStoreSlug, storeBySlug } from "@/lib/stores";
  */
 
 export type PeopleResult = { ok: true; notice?: string } | { ok: false; error: string };
+
+/** The one action that hands a secret back, because it must be typed in. */
+export type PrinterKeyResult =
+  | { ok: true; key: string; shopName: string; url: string }
+  | { ok: false; error: string };
+
+/**
+ * Give this shop's ticket printer a key, and show it once.
+ *
+ * The printer authenticates with a string it posts on every poll, so one
+ * has to exist before any ticket can be collected. It is generated here
+ * rather than typed, because a key somebody invents is a key somebody can
+ * guess, and this one is never entered twice: it goes straight from this
+ * screen into the printer's own settings page.
+ *
+ * Pressing this again is how a printer is revoked — a replaced unit, a
+ * key that went somewhere it should not have. The old printer stops being
+ * answered the moment the new key is saved, so the instruction that comes
+ * back is not optional: until somebody types it into the printer, that
+ * shop prints nothing.
+ */
+export async function makePrinterKey(_prev: unknown, raw: FormData): Promise<PrinterKeyResult> {
+  const actor = await requireRole(BACK_OFFICE_ROLES, "/admin/people");
+  const storeSlug = String(raw.get("storeSlug") ?? "");
+  if (!isStoreSlug(storeSlug)) return { ok: false, error: "Which shop?" };
+
+  const key = await issuePrinterKey(storeSlug);
+
+  const meta = await requestMeta();
+  await prisma.auditLog.create({
+    data: {
+      actorId: actor.id,
+      action: "printer.key",
+      entityType: "StoreSettings",
+      entityId: storeSlug,
+      // The key itself is never written here, for the same reason the PIN
+      // is not: an audit trail is not a place to keep working credentials.
+      ipHash: meta.ipHash,
+    },
+  });
+
+  revalidatePath("/admin/people");
+  return {
+    ok: true,
+    key,
+    shopName: storeBySlug(storeSlug).name,
+    url: `${siteUrl()}/api/print/${storeSlug}`,
+  };
+}
+
+/**
+ * The address the printer polls.
+ *
+ * Read from the environment rather than from the request, because this
+ * string is typed into a device that will still be posting to it in two
+ * years. A preview deployment's hostname would stop existing.
+ */
+function siteUrl(): string {
+  return process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "https://shahzadshalalfoods.com";
+}
 
 /**
  * Set or change a shop's kitchen PIN.

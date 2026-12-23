@@ -671,6 +671,7 @@ model Order {
 
   items         OrderItem[]
   loyaltyEvents LoyaltyEvent[]
+  printJobs     PrintJob[]
 
   @@index([status, createdAt])
   @@index([userId, createdAt])
@@ -712,7 +713,7 @@ model OrderItem {
 model StoreSettings {
   /// The store slug — see src/lib/stores.ts. No default: a default here is how
   /// the single-row version happened.
-  storeSlug      String   @id
+  storeSlug           String    @id
   /// Whether this shop takes its orders here, or hands them to its own
   /// delivery ordering page the way the whole site used to.
   ///
@@ -725,10 +726,10 @@ model StoreSettings {
   /// Not a permanent split — both owners want the system. The second shop
   /// to be switched on belongs to a different business, which is why
   /// Stripe credentials have to become per shop before that happens.
-  takesOrdersHere Boolean @default(false)
+  takesOrdersHere     Boolean   @default(false)
   /// "Kitchen is slammed" — blocks new orders for THIS shop only.
-  orderingPaused Boolean  @default(false)
-  pausedMessage  String?
+  orderingPaused      Boolean   @default(false)
+  pausedMessage       String?
   /// scrypt hash of this shop's six-digit kitchen PIN, or null while none is
   /// set — in which case the shop floor cannot get in at all, which is the
   /// safe direction for a shop that nobody has set up yet.
@@ -739,24 +740,45 @@ model StoreSettings {
   /// also how a login is revoked, which is why there is no separate switch.
   kitchenPinHash      String?
   kitchenPinSetAt     DateTime?
+  /// SHA-256 of the key this shop's ticket printer sends on every poll.
+  ///
+  /// The printer has no session and no cookie: it posts the same string
+  /// every few seconds for years, so this is a bearer token and is stored
+  /// the way session tokens are — hashed, never read back. Unhashed it
+  /// would be a list of keys to every kitchen's order feed.
+  ///
+  /// Hashed with SHA-256 rather than scrypt, unlike the PIN. The PIN is six
+  /// digits and needs the work factor to survive a stolen database; this is
+  /// 96 random bits and does not, and it is checked every five seconds for
+  /// as long as the shop is open.
+  printerKeyHash      String?
+  printerKeySetAt     DateTime?
+  /// When a printer at this shop last asked for work.
+  ///
+  /// The only evidence that the thing is plugged in, on the network and
+  /// awake. A kitchen printer that quietly stopped polling looks exactly
+  /// like a quiet night, which is the failure this column exists to make
+  /// visible. Written at most once a minute, not once a poll.
+  printerSeenAt       DateTime?
+  /// What the printer last complained about, in its own words, cleared the
+  /// moment a ticket prints. Out of paper is the common one.
+  printerFault        String?
   /// Who last changed it, for the conversation that follows "who changed the
   /// PIN?" — a name, not an id, so it survives the account being removed.
   kitchenPinSetByName String?
   /// Per-day overrides of this shop's hours, as { "2026-09-20": [10, 24] }.
-  hoursOverrides Json     @default("{}")
+  hoursOverrides      Json      @default("{}")
   /// Sales tax rate in parts per million (6.625% = 66_250). Per shop because
   /// nothing says three New Jersey towns stay on one rate forever.
-  taxRatePpm     Int      @default(66250)
-  updatedAt      DateTime @updatedAt
+  taxRatePpm          Int       @default(66250)
+  updatedAt           DateTime  @updatedAt
 }
 
 /**
  * A tablet that has tapped the PIN in this morning.
- *
  * Not a User session, because there is no user: the shop floor is a place,
  * not a person. One row per tablet per shift, holding only which shop it is
  * and which trading day it belongs to.
- *
  * `serviceDay` rather than a clock expiry is what makes "every morning they
  * tap it back in" exact. The trading day runs to 3 AM, so a tablet signed in
  * at 11 PM is still on the same day at 1 AM and does NOT get thrown out
@@ -886,4 +908,51 @@ model WebhookEvent {
   id          String   @id
   type        String
   processedAt DateTime @default(now())
+}
+
+/// A ticket waiting for the printer to come and collect it.
+///
+/// Server Direct Print inverts the usual arrangement: we never connect to
+/// the printer, the printer connects to us. It posts "anything for me?"
+/// every few seconds and we answer with a ticket or with nothing. So a
+/// queue is not an optimisation here, it is the only possible design — at
+/// the moment staff press Accept there is no connection to push anything
+/// down.
+///
+/// That inversion is why this survives things the old Bluetooth idea could
+/// not: the shop's internet dropping, the tablet sleeping, the printer
+/// being switched off at the wall overnight. The row simply waits.
+///
+/// **Delivery is at-least-once, deliberately.** The printer's result POST
+/// carries no job id — it refers to whatever we last handed that printer —
+/// so a reply lost in transit leaves a ticket that was printed looking
+/// unprinted, and it goes out again. A kitchen that occasionally sees two
+/// copies of one order is in far better shape than a kitchen that silently
+/// never sees one.
+model PrintJob {
+  id        String @id @default(cuid())
+  storeSlug String
+  orderId   String
+  order     Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  /// The ePOS-Print XML, rendered when the job was made rather than when it
+  /// is collected. The ticket is a snapshot of what the kitchen agreed to
+  /// cook; a later edit must not rewrite paper that is already out.
+  body String
+
+  createdAt DateTime  @default(now())
+  /// Handed to a printer. Not a lock: a claim older than the reclaim window
+  /// is taken back, because a printer that died holding a ticket must not
+  /// keep it forever.
+  claimedAt DateTime?
+  /// The printer confirmed paper came out.
+  printedAt DateTime?
+  /// Given up on after too many tries, with the printer's last complaint.
+  failedAt  DateTime?
+  lastError String?
+  attempts  Int       @default(0)
+
+  /// The queue: this shop's oldest unprinted ticket.
+  @@index([storeSlug, printedAt, failedAt, createdAt])
+  @@index([orderId])
 }

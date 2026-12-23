@@ -307,6 +307,26 @@ test("a guest orders, the shop cooks it, and both emails go out", async ({ page 
     expect(receipt.text).toContain("Chicken over Rice");
     expect(receipt.text).toMatch(/Paid\s+\$/);
 
+    /*
+     * Accepting also writes the paper ticket.
+     *
+     * Queued, not printed — the printer collects it on its own schedule,
+     * and whether one is plugged in is not this test's business. What is
+     * checked here is the wiring: the tap that tells the customer "we're
+     * cooking it" is the same tap that puts the order in front of the
+     * cook. tests/e2e/printing.spec.ts takes it from here and plays the
+     * printer.
+     */
+    const queued = await prisma.printJob.findFirst({
+      where: { orderId: placed.id },
+      select: { storeSlug: true, body: true, printedAt: true },
+    });
+    expect(queued).not.toBeNull();
+    expect(queued!.storeSlug).toBe(who().shop);
+    expect(queued!.body).toContain(orderNumber);
+    expect(queued!.body).toContain("Chicken over Rice");
+    expect(queued!.printedAt).toBeNull();
+
     // --- and marks it ready
     await shop.reload();
     const cooking = shop.locator("article").filter({ hasText: orderNumber }).first();
