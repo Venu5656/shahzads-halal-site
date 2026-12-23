@@ -5,12 +5,14 @@ import { StoreHero } from "@/components/kuro/StoreHero";
 import { PlateStage, type StagePlate } from "@/components/kuro/PlateStage";
 import { Ticker } from "@/components/kuro/Ticker";
 import { SauceStage } from "@/components/kuro/SauceStage";
+import { DeliveryStage } from "@/components/kuro/DeliveryStage";
 import { HoursDial } from "@/components/kuro/HoursDial";
 import { JoinSection } from "@/components/join/JoinSection";
 import { getMenu } from "@/lib/menu/queries";
 import { chosenStore, shouldAskForStore } from "@/lib/store-choice";
 import { StorePrompt } from "@/components/kuro/StorePrompt";
 import { SAUCES } from "@/lib/menu-data";
+import { orderFallbackTel, orderUrl } from "@/lib/ordering";
 import {
   DAY_NAMES,
   HOURS,
@@ -104,6 +106,15 @@ export default async function HomePage() {
             heat: s.heat,
             description: s.description,
           }))}
+        />
+
+        {/* Between the sauces and the deals, and shown whatever they chose
+            at the panel: choosing collection must stop being a one-way
+            door. See components/kuro/DeliveryStage. */}
+        <DeliveryStage
+          shopName={shop.name}
+          href={orderUrl("home-delivery", { store: shop })}
+          tel={orderFallbackTel(shop)}
         />
 
         <HoursDial initialNow={now} initialClock={clockInitial} />

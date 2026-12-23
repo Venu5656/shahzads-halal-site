@@ -30,6 +30,7 @@ const LINKS = [
 ];
 
 export function LogoMenu({
+  deliveryHref,
   /**
    * Where the account lives, for the one width where the header cannot
    * spare the room for it. Null when nobody is signed in and there is
@@ -41,6 +42,15 @@ export function LogoMenu({
 }: {
   account?: { href: string; label: string } | null;
   phone: string | null;
+  /**
+   * Where delivery is ordered, or null when the link would not build.
+   *
+   * In here as well as on the home page because choosing collection used
+   * to be a one-way door: the header turns into a basket and nothing
+   * anywhere turned it back. This menu is on every page, so it is the one
+   * place a way out can always be.
+   */
+  deliveryHref?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -156,6 +166,25 @@ export function LogoMenu({
               </li>
             ))}
           </ul>
+
+          {/* A red button rather than a seventh grey line, because this is
+              an action and the rest are places. It opens the shop's own
+              delivery ordering; it does not change what they picked, so a
+              basket they have already filled is still there behind it. */}
+          {deliveryHref && (
+            <div className="border-t px-5 pt-3 pb-1" style={{ borderColor: "var(--line)" }}>
+              <a
+                href={deliveryHref}
+                target="_blank"
+                rel="noopener"
+                onClick={() => setOpen(false)}
+                className="kuro-cta w-full justify-center !py-2.5 !text-[14px]"
+              >
+                Delivery
+              </a>
+            </div>
+          )}
+
           <div className="border-t px-5 py-3" style={{ borderColor: "var(--line)" }}>
             {/* The chosen shop's number, handed down by the header. This
                 panel is on every page, so leaving New Brunswick's here would

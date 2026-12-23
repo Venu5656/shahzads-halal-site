@@ -219,3 +219,94 @@ test("answering 'deliver it' hands the customer straight over", async ({ page })
   expect(handedTo!).toContain(PATERSON.doordashStoreId);
   expect(handedTo!).not.toContain(NB.doordashStoreId);
 });
+
+/* ------------------------------------------- the way back to delivery ---- */
+
+/**
+ * Choosing collection used to be a one-way door.
+ *
+ * The panel asks the question once, writes the answer to a cookie, and
+ * from then on the header is a basket. Nothing on the site turned that
+ * back — so a customer who tapped the wrong one, or whose plans changed
+ * between lunch and midnight, had the phone or nothing. Reported by the
+ * owner in the first week.
+ *
+ * What is checked here is that the way out exists for somebody who HAS
+ * chosen collection, which is the only state where it was missing.
+ */
+test("a customer who chose collection can still get to delivery", async ({ page }) => {
+  await asFirstVisit(page);
+  await answerPrompt(page, NB.name, "collect");
+  await expect(page.locator("header details summary")).toContainText(NB.name);
+
+  await page.goto("/");
+
+  // On the page, between the sauces and the deals.
+  const section = page.locator("#delivery");
+  await expect(section).toBeVisible();
+  const onPage = section.getByRole("link", { name: /Order delivery/ });
+  await expect(onPage).toHaveAttribute("href", new RegExp(NB.doordashStoreId));
+
+  /*
+   * And in the header, which is on every page rather than just this one.
+   * Asserted without opening anything: below md it lives in the logo
+   * menu's panel and above md in the nav row, and the point is that it
+   * is reachable at both widths, not which of the two this project is.
+   */
+  /*
+   * The header carries it twice — once in the row for wide screens, once
+   * folded into the logo menu for narrow ones — and CSS hides whichever
+   * does not belong at this width. So the assertion is not how many
+   * exist, it is that exactly ONE can be got at, and that it goes to the
+   * right shop.
+   *
+   * Below md the menu has to be opened first. That tap is the thing worth
+   * proving at that width: a `getByRole` would have skipped the hidden
+   * element and quietly tested nothing.
+   */
+  const inNav = page.locator('header a[href*="nav-delivery"]');
+  await expect(inNav.first()).toHaveAttribute("href", new RegExp(NB.doordashStoreId));
+
+  const opener = page.getByRole("button", { name: /Open the menu/ });
+  if (await opener.count()) await opener.click();
+  await expect(page.locator('header a[href*="nav-delivery"]:visible')).toHaveCount(1);
+});
+
+/*
+ * The basket is the reason this is a link and not a toggle. A customer
+ * with food already chosen must not have it thrown away because they
+ * looked at the delivery option — so the control deliberately does not
+ * touch the mode cookie, and collection keeps working behind it.
+ */
+test("looking at delivery does not throw away the basket", async ({ page }) => {
+  await asFirstVisit(page);
+  await answerPrompt(page, NB.name, "collect");
+  await expect(page.locator("header details summary")).toContainText(NB.name);
+
+  await page.goto("/");
+  await expect(page.locator("#delivery")).toBeVisible();
+
+  /*
+   * Still a collection customer: the header still offers the basket. It
+   * reads "Start an order" while the basket is empty and "Basket · n"
+   * once it is not, and either is proof the mode cookie was left alone —
+   * a handed-over customer gets "Order now" instead.
+   */
+  const header = page.locator("header");
+  await expect(header.getByRole("link", { name: /Start an order|Basket ·/ })).toBeVisible();
+  await expect(header.getByRole("link", { name: "Order now" })).toHaveCount(0);
+});
+
+/** It names the shop they chose, not head office. */
+test("the delivery option sends them to their own shop", async ({ page }) => {
+  await asFirstVisit(page);
+  await answerPrompt(page, PATERSON.name, "collect");
+  await expect(page.locator("header details summary")).toContainText(PATERSON.name);
+
+  await page.goto("/");
+  await expect(page.locator("#delivery")).toContainText(PATERSON.name);
+  await expect(page.locator("#delivery").getByRole("link")).toHaveAttribute(
+    "href",
+    new RegExp(PATERSON.doordashStoreId),
+  );
+});

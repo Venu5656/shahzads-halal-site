@@ -47,6 +47,12 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
   const store = await chosenStore();
   const chosen = await hasChosenStore();
   const href = orderUrl("header", { store });
+  /*
+   * The way back to delivery, which until now did not exist anywhere once
+   * somebody had chosen collection. Tagged separately from the header's
+   * own button so its use can be told apart in the shop's reporting.
+   */
+  const deliveryHref = orderUrl("nav-delivery", { store });
   const mode = await chosenOrderMode();
   const takesOrders = await shopTakesOrders(store.slug);
   const basket = mode === "delivery" || !takesOrders ? 0 : await cartCount();
@@ -104,6 +110,7 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
                 : { href: "/login", label: "Log in" }
             }
             phone={store.phone}
+            deliveryHref={deliveryHref}
           />
         </div>
 
@@ -145,6 +152,23 @@ export async function KuroHeader({ showStorePicker = true }: { showStorePicker?:
               {item.label}
             </Link>
           ))}
+
+          {/* Desktop has the same dead end as the phone did: once the basket
+              is the header button, nothing here leads to delivery. In the
+              accent rather than as a second filled button, so it reads as
+              the one different thing in the row without competing with the
+              order button at the end of it. */}
+          {deliveryHref && (
+            <a
+              href={deliveryHref}
+              target="_blank"
+              rel="noopener"
+              className="text-[15px] font-semibold transition-colors"
+              style={{ color: "var(--accent)" }}
+            >
+              Delivery
+            </a>
+          )}
         </nav>
 
         {/* Into their account, or into having one.
