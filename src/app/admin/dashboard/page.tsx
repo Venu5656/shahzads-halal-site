@@ -1,9 +1,14 @@
 import type { Metadata } from "next";
-import { prisma } from "@/lib/db";
+import Link from "next/link";
 import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { formatCents } from "@/lib/money";
-import { STORES } from "@/lib/stores";
+import { CENTS_PER_POINT } from "@/lib/loyalty/rules";
 import { serviceDayOf } from "@/lib/hours";
+import { isStoreSlug, STORES, storeBySlug } from "@/lib/stores";
+import { loadAnalytics, type ShopFilter } from "@/lib/admin/analytics";
+import { resolvePeriod } from "@/lib/admin/periods";
+import { DashboardFilters } from "@/components/admin/DashboardFilters";
+import { BarsCompare, LineCompare } from "@/components/admin/charts/CompareCharts";
 
 export const metadata: Metadata = {
   title: "Dashboard · Shahzad's Halal Food",
@@ -13,217 +18,293 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 /**
- * Sales and takings.
+ * Sales, for one shop or for all of them.
  *
- * Only what reads straight off the order table and means something on day one.
- * Cohort retention, RFM and walk-in attribution are deliberately absent — the
- * owner parked them until about March, and at thirty customers a month they
- * would say nothing anyway.
+ * **Everything here is orders placed on this website.** DoorDash is a
+ * separate channel with its own portal, and the two numbers are forty
+ * times apart — so the page says which it is showing, near the top, where
+ * nobody can miss it. Reading £36 as the night's trade when DoorDash did
+ * £400 is the one misunderstanding that would make this screen worse than
+ * no screen.
  *
- * Everything is grouped by **service day**, not calendar day. The kitchen shuts
- * at 3am, so an order at 01:30 on Saturday belongs to Friday's takings. Split
- * by calendar day, every busy night would read as two quiet mornings.
+ * Grouped by **trading night**: the kitchen shuts at 3 AM, so a Friday
+ * that runs to 2 AM is one Friday, not a Friday and a dead Saturday
+ * morning. DoorDash splits those two; this does not, and the owner's own
+ * sense of "how did Friday go" is the one that is right.
+ *
+ * Both owners share this login and both see all three shops, which is
+ * what was asked for. The shop list still comes from one function, so the
+ * day that stops being true is a change in one place rather than six.
  */
-
-const PAID_STATUSES = ["PAID", "CONFIRMED", "PREPARING", "READY", "PICKED_UP"] as const;
-
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ shop?: string; period?: string; from?: string; to?: string }>;
+}) {
   await requireRole(BACK_OFFICE_ROLES, "/admin/dashboard");
+  const query = await searchParams;
 
-  const since = new Date();
-  since.setDate(since.getDate() - 30);
+  const shop: ShopFilter = isStoreSlug(query.shop) ? query.shop : null;
+  const period = resolvePeriod(query.period, serviceDayOf(), { from: query.from, to: query.to });
+  const data = await loadAnalytics(period, shop, CENTS_PER_POINT);
 
-  const [paid, cancelled, refundsOwed, loyalty] = await Promise.all([
-    prisma.order.findMany({
-      where: { status: { in: [...PAID_STATUSES] }, createdAt: { gte: since } },
-      select: {
-        storeSlug: true,
-        serviceDay: true,
-        subtotalCents: true,
-        discountCents: true,
-        taxCents: true,
-        totalCents: true,
-        refundedCents: true,
-        userId: true,
-        confirmedAt: true,
-        readyAt: true,
-      },
-    }),
-    prisma.order.count({ where: { status: "CANCELLED", createdAt: { gte: since } } }),
-    prisma.order.aggregate({
-      where: { refundRequestedAt: { not: null }, refundResolvedAt: null },
-      _count: true,
-      _sum: { totalCents: true },
-    }),
-    prisma.loyaltyEvent.groupBy({
-      by: ["kind"],
-      where: { createdAt: { gte: since } },
-      _sum: { points: true },
-    }),
-  ]);
+  const where = shop ? storeBySlug(shop).name : "All stores";
+  const money = (n: number) => formatCents(Math.round(n));
+  const whole = (n: number) => String(Math.round(n));
 
-  const gross = paid.reduce((s, o) => s + o.totalCents, 0);
-  const refunded = paid.reduce((s, o) => s + o.refundedCents, 0);
-  const net = gross - refunded;
-  const tax = paid.reduce((s, o) => s + o.taxCents, 0);
-  const rewards = paid.reduce((s, o) => s + o.discountCents, 0);
-  const average = paid.length ? Math.round(gross / paid.length) : 0;
-
-  // Per shop.
-  const byStore = STORES.map((store) => {
-    const mine = paid.filter((o) => o.storeSlug === store.slug);
-    return {
-      name: store.name,
-      orders: mine.length,
-      takings: mine.reduce((s, o) => s + o.totalCents, 0),
-    };
-  });
-
-  // Per service day, newest first.
-  const days = new Map<string, { orders: number; takings: number }>();
-  for (const order of paid) {
-    const key = order.serviceDay.toISOString().slice(0, 10);
-    const row = days.get(key) ?? { orders: 0, takings: 0 };
-    row.orders += 1;
-    row.takings += order.totalCents;
-    days.set(key, row);
-  }
-  const recentDays = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 10);
-
-  // Kitchen speed, from accept to ready. Only orders that reached both.
-  const cooked = paid
-    .filter((o) => o.confirmedAt && o.readyAt)
-    .map((o) => (o.readyAt!.getTime() - o.confirmedAt!.getTime()) / 60_000)
-    .sort((a, b) => a - b);
-  const medianMinutes = cooked.length ? Math.round(cooked[Math.floor(cooked.length / 2)]!) : null;
-
-  // New versus returning, over the window.
-  const firstSeen = new Map<string, number>();
-  for (const o of paid) firstSeen.set(o.userId, (firstSeen.get(o.userId) ?? 0) + 1);
-  const returning = [...firstSeen.values()].filter((n) => n > 1).length;
-
-  const earned = loyalty.find((l) => l.kind === "EARN")?._sum.points ?? 0;
-  const spent = Math.abs(loyalty.find((l) => l.kind === "SPEND")?._sum.points ?? 0);
+  const historyHref = `/admin/dashboard/history?${new URLSearchParams({
+    ...(shop ? { shop } : {}),
+    period: period.key,
+    ...(period.key === "custom" ? { from: period.from, to: period.to } : {}),
+  })}`;
 
   return (
     <main className="mx-auto max-w-[1100px] px-6 pt-8 pb-24 sm:px-10">
       <p className="kuro-label kuro-label-accent">Manager</p>
       <h1 className="kuro-serif mt-4 text-[clamp(30px,4vw,46px)]">Takings.</h1>
-      <p className="mt-3 text-[15.5px]" style={{ color: "var(--muted)" }}>
-        The last 30 days, by trading day — a night that runs past midnight counts as one night,
-        not two. Today is {serviceDayOf()}.
+
+      <p className="mt-3 max-w-[64ch] text-[15px]" style={{ color: "var(--muted)" }}>
+        Orders placed <b>on this website</b> — DoorDash keeps its own figures in its own portal and
+        nothing here counts them. Grouped by trading night, so a Friday running past midnight is one
+        night rather than two. Tonight is {serviceDayOf()}.
       </p>
 
-      {paid.length === 0 ? (
-        <p className="mt-8 rounded-2xl border p-8 text-center text-[16px]"
-          style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
-          No paid orders yet. Everything here fills in on its own once they start coming through.
+      <div className="mt-6">
+        <DashboardFilters
+          shops={STORES.map((s) => ({ slug: s.slug, name: s.name }))}
+          shop={shop ?? ""}
+          period={period.key}
+        />
+      </div>
+
+      <p className="mt-4 text-[13.5px]" style={{ color: "var(--muted-dim)" }}>
+        {where} · {period.label}
+        {period.key !== "today" && period.key !== "yesterday" && ` · ${period.from} to ${period.to}`}
+      </p>
+
+      {/* ------------------------------------------------------- headline */}
+      <div className="mt-5 grid gap-4 sm:grid-cols-3">
+        <Stat
+          label="Gross sales"
+          value={money(data.headline.grossCents)}
+          change={data.headline.grossChange}
+          comparedWith={data.headline.comparedWith}
+        />
+        <Stat
+          label="Total orders"
+          value={String(data.headline.orders)}
+          change={data.headline.ordersChange}
+          comparedWith={data.headline.comparedWith}
+        />
+        <Stat
+          label="Average order"
+          value={money(data.headline.averageCents)}
+          change={data.headline.averageChange}
+          comparedWith={data.headline.comparedWith}
+        />
+      </div>
+
+      {data.headline.orders === 0 && (
+        <p
+          className="mt-4 rounded-2xl border p-5 text-[15px]"
+          style={{ borderColor: "var(--line)", color: "var(--muted)" }}
+        >
+          No orders in this window. The charts below are empty rather than hidden, so the shape of
+          the page stays the same whichever night you look at.
         </p>
-      ) : (
+      )}
+
+      {/* ---------------------------------------------------------- charts */}
+      <div className="mt-6 flex flex-col gap-4">
+        <LineCompare
+          title="Sales by night"
+          current={data.trend.map((p) => ({ label: p.day.slice(5), value: p.grossCents }))}
+          previous={data.trendPrevious.map((p) => ({ label: p.day.slice(5), value: p.grossCents }))}
+          currentLabel={period.label}
+          previousLabel="Previous period"
+          unit="money"
+        />
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <BarsCompare
+            title="Sales by day of week"
+            current={data.byWeekday.current.map((b) => ({ label: b.label, value: b.grossCents }))}
+            previous={data.byWeekday.previous.map((b) => ({ label: b.label, value: b.grossCents }))}
+            currentLabel={period.label}
+            previousLabel="Previous period"
+            unit="money"
+            compact
+          />
+          <LineCompare
+            title="Sales by time of day"
+            current={data.byHour.current.map((b) => ({ label: b.label, value: b.grossCents }))}
+            previous={data.byHour.previous.map((b) => ({ label: b.label, value: b.grossCents }))}
+            currentLabel={period.label}
+            previousLabel="Previous period"
+            unit="money"
+            compact
+          />
+        </div>
+      </div>
+
+      {/* ------------------------------------- what DoorDash cannot tell him */}
+      <h2 className="mt-9 text-[20px] font-bold">The rest of the night</h2>
+      <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Small
+          label="Kitchen speed"
+          value={data.extras.kitchenMinutes === null ? "—" : `${data.extras.kitchenMinutes} min`}
+          hint="accept to ready, middle order"
+        />
+        <Small
+          label="Refunded"
+          value={money(data.extras.refundedCents)}
+          hint={`${data.extras.refundedOrders} order${data.extras.refundedOrders === 1 ? "" : "s"} · ${data.extras.cancelled} cancelled`}
+        />
+        <Small
+          label="Repeat customers"
+          value={`${data.extras.repeatCustomers} of ${data.extras.customers}`}
+          hint="ordered more than once in this window"
+        />
+        {/* Points belong to a customer, not a shop, so this is only ever a
+            whole-business figure and is left out when one shop is chosen
+            rather than shown against money it does not belong to. */}
+        {data.pointsOwedCents === null ? (
+          <Small label="Points owed" value="—" hint="shown across all stores" />
+        ) : (
+          <Small
+            label="Points owed"
+            value={money(data.pointsOwedCents)}
+            hint="rewards customers have not spent yet"
+          />
+        )}
+      </div>
+
+      {/* ----------------------------------------------------------- shops */}
+      {shop === null && (
         <>
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Taken" value={formatCents(net)} hint={refunded > 0 ? `after ${formatCents(refunded)} refunded` : "30 days"} />
-            <Stat label="Orders" value={String(paid.length)} hint={`${cancelled} cancelled`} />
-            <Stat label="Average order" value={formatCents(average)} hint="including tax" />
-            <Stat
-              label="Kitchen speed"
-              value={medianMinutes === null ? "—" : `${medianMinutes} min`}
-              hint="accept to ready, middle order"
-            />
-          </div>
-
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Stat label="Sales tax collected" value={formatCents(tax)} hint="owed on, not yours" />
-            <Stat label="Rewards given" value={formatCents(rewards)} hint={`${spent} points spent`} />
-            <Stat label="Points earned" value={String(earned)} hint="by customers, 30 days" />
-            <Stat
-              label="Refunds waiting"
-              value={String(refundsOwed._count)}
-              hint={refundsOwed._count > 0 ? `${formatCents(refundsOwed._sum.totalCents ?? 0)} owed` : "nothing to do"}
-              urgent={refundsOwed._count > 0}
-            />
-          </div>
-
-          <section className="mt-10">
-            <h2 className="text-[15px] font-bold uppercase tracking-wide" style={{ color: "var(--muted-dim)" }}>
-              By shop
-            </h2>
-            <table className="mt-3 w-full text-[15px]">
-              <tbody>
-                {byStore.map((row) => (
-                  <tr key={row.name} className="border-b" style={{ borderColor: "var(--line)" }}>
-                    <td className="py-2.5">{row.name}</td>
-                    <td className="py-2.5 text-right" style={{ color: "var(--muted)" }}>
-                      {row.orders} order{row.orders === 1 ? "" : "s"}
-                    </td>
-                    <td className="py-2.5 text-right font-semibold">{formatCents(row.takings)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-
-          <section className="mt-10">
-            <h2 className="text-[15px] font-bold uppercase tracking-wide" style={{ color: "var(--muted-dim)" }}>
-              By night
-            </h2>
-            <table className="mt-3 w-full text-[15px]">
-              <tbody>
-                {recentDays.map(([day, row]) => (
-                  <tr key={day} className="border-b" style={{ borderColor: "var(--line)" }}>
-                    <td className="py-2.5">{day}</td>
-                    <td className="py-2.5 text-right" style={{ color: "var(--muted)" }}>
-                      {row.orders} order{row.orders === 1 ? "" : "s"}
-                    </td>
-                    <td className="py-2.5 text-right font-semibold">{formatCents(row.takings)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-
-          <p className="mt-8 text-[14px]" style={{ color: "var(--muted)" }}>
-            {returning} of {firstSeen.size} customers ordered more than once in this window.
-            {firstSeen.size < 50 && " Too few to read much into yet."}
-          </p>
+          <h2 className="mt-9 text-[20px] font-bold">By shop</h2>
+          <ul className="mt-4 rounded-2xl border" style={{ borderColor: "var(--line)" }}>
+            {data.shops.map((s, i) => (
+              <li
+                key={s.slug}
+                className="flex items-baseline justify-between gap-4 px-5 py-3.5"
+                style={{ borderTop: i === 0 ? undefined : "1px solid var(--line)" }}
+              >
+                <Link href={`/admin/dashboard?shop=${s.slug}&period=${period.key}`} className="text-[15.5px] underline-offset-4 hover:underline">
+                  {s.name}
+                </Link>
+                <span className="text-[14px]" style={{ color: "var(--muted)" }}>
+                  {s.orders} order{s.orders === 1 ? "" : "s"}
+                </span>
+                <span className="text-[16px] font-bold tabular-nums">{money(s.grossCents)}</span>
+              </li>
+            ))}
+          </ul>
         </>
       )}
 
-      <p className="mt-10 rounded-2xl border p-5 text-[14px]"
-        style={{ borderColor: "var(--line)", color: "var(--muted)" }}>
-        <b style={{ color: "var(--ink)" }}>Not here yet, on purpose.</b> Who stays month to month,
-        which customers are worth an offer, and how many walk-ins the site converted all need a few
-        thousand orders before they say anything true. The data is being collected from day one;
-        these read properly from about month six.
-      </p>
+      {/* ---------------------------------------------------------- dishes */}
+      {data.dishes.length > 0 && (
+        <>
+          <h2 className="mt-9 text-[20px] font-bold">What sold</h2>
+          <ul className="mt-4 rounded-2xl border" style={{ borderColor: "var(--line)" }}>
+            {data.dishes.map((d, i) => (
+              <li
+                key={d.name}
+                className="flex items-baseline justify-between gap-4 px-5 py-3"
+                style={{ borderTop: i === 0 ? undefined : "1px solid var(--line)" }}
+              >
+                <span className="text-[15px]">{d.name}</span>
+                <span className="text-[14px] tabular-nums" style={{ color: "var(--muted)" }}>
+                  ×{d.quantity}
+                </span>
+                <span className="text-[15px] font-semibold tabular-nums">{money(d.grossCents)}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+
+      {/* --------------------------------------------------------- history */}
+      <div className="mt-10">
+        <Link
+          href={historyHref}
+          className="kuro-cta inline-flex justify-center !py-3.5 !text-[15px]"
+        >
+          See order history →
+        </Link>
+        <p className="mt-2 text-[13px]" style={{ color: "var(--muted-dim)" }}>
+          Every order for {where.toLowerCase() === "all stores" ? "all stores" : where}, over the
+          same nights — searchable, and with the full detail of each one.
+        </p>
+      </div>
+
+      <p className="sr-only">{whole(data.headline.orders)} orders in this window.</p>
     </main>
   );
 }
 
+/**
+ * A headline figure and how it moved.
+ *
+ * The arrow is absent, not zero, when the window before had no trade at
+ * all. "+∞%" and a quietly rounded "+100%" are both lies, and the first
+ * weeks of a new shop are nothing but that case.
+ */
 function Stat({
   label,
   value,
-  hint,
-  urgent,
+  change,
+  comparedWith,
 }: {
   label: string;
   value: string;
-  hint: string;
-  urgent?: boolean;
+  change: number | null;
+  comparedWith: string;
 }) {
+  const up = change !== null && change > 0;
+  const flat = change !== null && Math.abs(change) < 0.05;
+
   return (
     <div
+      // A stable hook for the tests. The same figure also appears inside
+      // each chart's table view, so matching on the text alone finds the
+      // wrong one — and finds it hidden.
+      data-stat={label}
       className="rounded-2xl border p-5"
-      style={{
-        borderColor: urgent ? "var(--accent)" : "var(--line)",
-        background: urgent ? "rgb(226 58 47 / 0.08)" : "rgb(242 236 228 / 0.04)",
-      }}
+      style={{ borderColor: "var(--line)", background: "var(--bg-panel)" }}
     >
-      <p className="text-[13px] font-semibold uppercase tracking-wide" style={{ color: "var(--muted-dim)" }}>
+      <p className="text-[13px]" style={{ color: "var(--muted)" }}>
         {label}
       </p>
-      <p className="mt-2 text-[28px] font-bold leading-none">{value}</p>
-      <p className="mt-1.5 text-[13px]" style={{ color: "var(--muted)" }}>
+      <p className="mt-1.5 text-[30px] leading-none font-bold tabular-nums">{value}</p>
+      {change === null ? (
+        <p className="mt-2.5 text-[12.5px]" style={{ color: "var(--muted-dim)" }}>
+          Nothing in {comparedWith} to compare with
+        </p>
+      ) : (
+        <p className="mt-2.5 text-[12.5px]" style={{ color: "var(--muted)" }}>
+          <span
+            className="font-semibold"
+            style={{ color: flat ? "var(--muted)" : up ? "#0ca30c" : "var(--accent)" }}
+          >
+            {flat ? "no change" : `${up ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}%`}
+          </span>{" "}
+          vs {comparedWith}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function Small({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="rounded-2xl border p-4" style={{ borderColor: "var(--line)" }}>
+      <p className="text-[12.5px]" style={{ color: "var(--muted)" }}>
+        {label}
+      </p>
+      <p className="mt-1 text-[22px] leading-none font-bold tabular-nums">{value}</p>
+      <p className="mt-1.5 text-[12px]" style={{ color: "var(--muted-dim)" }}>
         {hint}
       </p>
     </div>
