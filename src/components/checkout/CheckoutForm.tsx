@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { formatCents } from "@/lib/money";
-import { payForOrder } from "@/lib/orders/checkout";
+import { payForOrder, type CheckoutState } from "@/lib/orders/checkout";
 import { cutoutShadow } from "@/lib/menu/images";
 import { OrderSummaryTable } from "@/components/order/OrderSummaryTable";
 import { RewardMeter } from "@/components/order/RewardMeter";
@@ -106,9 +106,59 @@ export function CheckoutForm({
   const [guest, setGuest] = useState({ name: guestName, phone: "", email: "" });
   const [code, setCode] = useState("");
 
-  const fieldError = (name: string) =>
-    state && "fieldErrors" in state ? state.fieldErrors?.[name] : undefined;
+  /*
+   * An error stops being true the moment the customer fixes it.
+   *
+   * `state` only changes when the form is submitted, so a field error from
+   * the server outlives the mistake that caused it: somebody who forgot
+   * their email address, was told so, and then typed one still had "Enter
+   * your email address." sitting in red under a box that now holds an email
+   * address. On a phone, in a queue, that reads as a form refusing what you
+   * just gave it — and the people it happens to are the ones who are
+   * already fumbling, which is to say the ones most likely to give up and
+   * walk out. It is worse again when the address turns out to belong to an
+   * account, because then the stale error sits directly above "we've
+   * emailed you a six-digit code" and flatly contradicts it.
+   *
+   * Dismissals are remembered AGAINST the state object they answer, not in
+   * a set of their own, so the next submit's verdict is never pre-silenced:
+   * `state` is a fresh object every time the action returns, so a new
+   * answer from the server clears every dismissal by construction. No
+   * effect, nothing to reset, nothing to get out of step.
+   */
+  const [dismissed, setDismissed] = useState<{ answering: CheckoutState; fields: string[] }>({
+    answering: undefined,
+    fields: [],
+  });
+
+  const dismiss = (field: string) =>
+    setDismissed((d) =>
+      d.answering === state
+        ? d.fields.includes(field)
+          ? d
+          : { answering: state, fields: [...d.fields, field] }
+        : { answering: state, fields: [field] },
+    );
+
+  const fieldError = (name: string) => {
+    if (dismissed.answering === state && dismissed.fields.includes(name)) return undefined;
+    return state && "fieldErrors" in state ? state.fieldErrors?.[name] : undefined;
+  };
+
   const codeStep = state && "step" in state && state.step === "code";
+
+  /*
+   * "Check your details below." is a pointer, so it goes when there is
+   * nothing left below to point at. Errors that are not about a particular
+   * field — a lockout, a card that was refused — are not pointers and stay.
+   */
+  const fieldErrorsShowing = (["name", "phone", "email"] as const).some((f) => fieldError(f));
+  const summaryError =
+    state && !state.ok && !codeStep && state.error
+      ? "fieldErrors" in state && state.fieldErrors && !fieldErrorsShowing
+        ? null
+        : state.error
+      : null;
 
   return (
     <form action={action} className="flex flex-col gap-4">
@@ -133,7 +183,10 @@ export function CheckoutForm({
               autoComplete="name"
               placeholder="What we call out"
               value={guest.name}
-              onChange={(v) => setGuest((g) => ({ ...g, name: v }))}
+              onChange={(v) => {
+                setGuest((g) => ({ ...g, name: v }));
+                dismiss("name");
+              }}
               error={fieldError("name")}
               locked={codeStep}
             />
@@ -145,7 +198,10 @@ export function CheckoutForm({
               autoComplete="tel"
               placeholder="(732) 555-0123"
               value={guest.phone}
-              onChange={(v) => setGuest((g) => ({ ...g, phone: v }))}
+              onChange={(v) => {
+                setGuest((g) => ({ ...g, phone: v }));
+                dismiss("phone");
+              }}
               error={fieldError("phone")}
               locked={codeStep}
             />
@@ -157,7 +213,10 @@ export function CheckoutForm({
               autoComplete="email"
               placeholder="you@example.com"
               value={guest.email}
-              onChange={(v) => setGuest((g) => ({ ...g, email: v }))}
+              onChange={(v) => {
+                setGuest((g) => ({ ...g, email: v }));
+                dismiss("email");
+              }}
               error={fieldError("email")}
               locked={codeStep}
             />
@@ -393,9 +452,9 @@ export function CheckoutForm({
         </p>
       )}
 
-      {state && !state.ok && !codeStep && state.error && (
+      {summaryError && (
         <p role="alert" className="text-[14px] font-semibold" style={{ color: "var(--accent)" }}>
-          {state.error}
+          {summaryError}
         </p>
       )}
 

@@ -397,6 +397,62 @@ test("a returning customer is challenged for a code, not let straight in", async
 });
 
 /**
+ * A corrected mistake stops being an error on screen.
+ *
+ * Reported from the first hour New Brunswick was open to the public: a
+ * customer forgot their email address, was told so — which is right — and
+ * then typed one, and the red line stayed. `fieldErrors` ride back on the
+ * action's state, and that state only changes when the form is submitted,
+ * so the complaint outlived the thing it was complaining about. The pay
+ * button went on working the whole time, which is the point: nothing was
+ * broken except what the screen said, and the screen is all the customer
+ * has.
+ *
+ * It is nastier than a cosmetic stale label, because the very next submit
+ * can return the code step — so somebody whose address turns out to belong
+ * to an account reads "we've emailed you a six-digit code" directly below
+ * "Enter your email address." in red. Two statements, flatly contradicting
+ * each other, at the moment money is meant to move.
+ *
+ * So this walks the exact path that was reported, and the assertion that
+ * matters is the one taken WITHOUT submitting again.
+ */
+test("an error about a detail goes away when the detail is fixed", async ({ page }) => {
+  const customer = freshCustomer();
+  await wipe(customer.email);
+  await forgetGuestSignups();
+
+  try {
+    await page.goto("/menu");
+    await addDish(page, "chicken-over-rice");
+    await page.goto("/checkout");
+
+    // Everything but the email, which is what people in a queue forget.
+    await page.fill('input[name="guestName"]', customer.name);
+    await page.fill('input[name="guestPhone"]', customer.phone);
+    await page.getByRole("button", { name: /Continue|Place the order|Pay/ }).first().click();
+
+    // Told, correctly, and pointed at the field.
+    await expect(page.getByText("Enter your email address.")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Check your details below.")).toBeVisible();
+    expect(page.url()).toMatch(/\/checkout/);
+
+    // They fix it. No second submit — typing is the whole gesture.
+    await page.fill('input[name="guestEmail"]', customer.email);
+    await expect(page.getByText("Enter your email address.")).toBeHidden();
+    await expect(page.getByText("Check your details below.")).toBeHidden();
+
+    // And the order goes through from there, which it always did.
+    const pay = page.getByRole("button", { name: /Continue|Place the order|Pay/ }).first();
+    await expect(pay).toBeEnabled();
+    await pay.click();
+    await page.waitForURL(/\/orders\/SH-/, { timeout: 20_000 });
+  } finally {
+    await wipe(customer.email);
+  }
+});
+
+/**
  * Flagging a refund takes the decision out of the kitchen's hands, and the
  * screen has to say so by going quiet.
  *
