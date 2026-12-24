@@ -359,3 +359,50 @@ test("a shop will not go live without a PIN and a Stripe account", async ({ page
   // Leave the PIN as the other tests in this file expect to find it.
   await givePin(PIN);
 });
+
+/* ------------------------------------------------- the tablet's pulse ---- */
+
+/**
+ * The query that runs forever, and the one shortcut taken for it.
+ *
+ * A shop floor open sixteen hours asks "has the queue changed?" about
+ * 5,800 times a day. It used to cost two database operations each — the
+ * PIN session lookup, then the queue — which is 346,000 a month per
+ * tablet, more than a free database plan allows in total. It is now one
+ * statement doing both.
+ *
+ * Because that shortcut bypasses the usual resolveKitchen gate, the
+ * refusals are what matter most here: a token that is not a session, and
+ * a session pointed at somebody else's shop.
+ */
+test("the tablet's pulse answers its own shop, and nobody else's", async ({ page }) => {
+  await givePin(PIN);
+  await page.goto("/kitchen");
+  await tapPin(page, PIN);
+  await expect(page.getByRole("button", { name: "Log off" })).toBeVisible();
+
+  // Signed in: a version string it can compare against the last one.
+  const mine = await page.request.get("/api/kitchen/pulse");
+  expect(mine.status()).toBe(200);
+  expect(((await mine.json()) as { v: string }).v).toMatch(/^\d+:\d+$/);
+
+  /*
+   * Naming a different shop must not be answered from the cookie. That
+   * path deliberately falls through to the full check, which refuses a
+   * tablet asking about a shop that is not its own.
+   */
+  const elsewhere = await page.request.get(
+    `/api/kitchen/pulse?shop=${who().shop === "sayreville" ? "paterson" : "sayreville"}`,
+  );
+  expect(elsewhere.status()).toBe(204);
+
+  // A token that is not a session gets the "stop polling" answer, not an
+  // error and not somebody's queue.
+  const context = await page.context().browser()!.newContext();
+  await context.addCookies([
+    { name: "shz_kitchen", value: "not-a-real-session-token", url: "http://127.0.0.1:3100" },
+  ]);
+  const stranger = await context.request.get("/api/kitchen/pulse");
+  expect(stranger.status()).toBe(204);
+  await context.close();
+});

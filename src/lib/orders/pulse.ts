@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import type { StoreSlug } from "@/lib/stores";
+import { isStoreSlug, type StoreSlug } from "@/lib/stores";
+import { sha256 } from "@/lib/auth/crypto";
 
 /**
  * "Has anything changed?", answered as cheaply as the database can.
@@ -72,4 +73,65 @@ export async function orderPulse(orderNumber: string, userId: string): Promise<s
   });
   if (!order) return null;
   return orderVersion(order.status, order.updatedAt);
+}
+
+/**
+ * A tablet's whole pulse — the entitlement check AND the queue — in ONE
+ * database operation.
+ *
+ * The slow version was two: look up the PIN session row, then aggregate
+ * the shop's live orders. Two every ten seconds, per tablet, for as long
+ * as a shop is open, is about 346,000 database operations a month — more
+ * than the free plan allows in total, and the second largest line in the
+ * whole budget after the printer.
+ *
+ * It is the same two questions in the same order, as one statement:
+ * `session` finds the PIN session, rejecting a token from a previous
+ * trading day or a lapsed expiry exactly as the Prisma version does, and
+ * the aggregate is scoped to whatever shop that row names — so the shop
+ * still comes from the session, never from the URL.
+ *
+ * What it deliberately does NOT do is delete a stale session row. The
+ * slow path does that for tidiness, and tidiness is not worth a write on
+ * a path that runs six times a minute: the row is harmless, it is already
+ * refused here, and the next real page load clears it.
+ *
+ * Returns null when there is no usable session, which the caller turns
+ * into the same 204 the slow path produces — the signal that tells a
+ * tablet to stop polling for the night.
+ */
+export async function kitchenPulseByToken(
+  token: string,
+  serviceDay: string,
+): Promise<{ storeSlug: string; pulse: QueuePulse } | null> {
+  if (!token || token.length > 128) return null;
+
+  const rows = await prisma.$queryRaw<
+    { storeSlug: string; orders: bigint; latest: Date | null }[]
+  >`
+    WITH session AS (
+      SELECT "storeSlug"
+      FROM "KitchenSession"
+      WHERE "id" = ${sha256(token)}
+        AND "serviceDay" = ${serviceDay}
+        AND "expiresAt" > now()
+    )
+    SELECT
+      session."storeSlug",
+      count(o.*) AS orders,
+      max(o."updatedAt") AS latest
+    FROM session
+    LEFT JOIN "Order" o
+      ON o."storeSlug" = session."storeSlug"
+     AND o."status" IN ('PAID', 'CONFIRMED', 'PREPARING', 'READY')
+    GROUP BY session."storeSlug"
+  `;
+
+  const row = rows[0];
+  if (!row || !isStoreSlug(row.storeSlug)) return null;
+
+  return {
+    storeSlug: row.storeSlug,
+    pulse: { v: `${Number(row.orders)}:${row.latest?.getTime() ?? 0}` },
+  };
 }
