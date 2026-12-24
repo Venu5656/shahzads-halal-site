@@ -233,65 +233,115 @@ export async function enqueueTestTicket(storeSlug: StoreSlug): Promise<void> {
 
 export type ClaimedJob = { id: string; body: string };
 
+export type PollResult =
+  /** The key did not match. The caller is told nothing; the manager is. */
+  | { authorised: false }
+  | { authorised: true; job: ClaimedJob | null };
+
 /**
- * Hand this shop's next ticket to the printer that just asked.
+ * A whole printer poll, in ONE database operation.
  *
- * **One at a time, on purpose.** The printer's result POST carries no job
- * id, so if we handed over three tickets we could not tell which one the
- * next "it failed" referred to. One in flight makes the reply unambiguous,
- * and at a five-second poll a backlog drains faster than a kitchen can
- * cook it anyway.
+ * This is the hot path of the entire system and it is worth the SQL. A
+ * printer asks this question every few seconds for as long as the shop
+ * has power, forever. Done with the Prisma client it was four separate
+ * round trips — check the key, stamp "alive", is anything in flight,
+ * what is next — four operations to answer "no", several hundred
+ * thousand times a month.
  *
- * The claim is a guarded `updateMany` rather than a read followed by a
- * write, so two overlapping polls cannot both be handed the same ticket.
+ * That is not a theoretical cost. It exhausted the database's monthly
+ * allowance in about a day and suspended it, and the shop's website,
+ * kitchen screen and checkout all went down together on a trading
+ * night. One statement instead of four is the difference between this
+ * feature costing a rounding error and costing the business its site.
+ *
+ * Everything the four queries did is still done, in the same order, with
+ * the same guarantees:
+ *
+ *   * `shop`      — the key must match this shop. No match, no rows, and
+ *                   nothing below it touches anything.
+ *   * `seen`      — stamps "a printer spoke to us", at most once a
+ *                   minute, so a dashboard can tell live from unplugged.
+ *   * `candidate` — the oldest ticket that is neither printed nor given
+ *                   up on, and only when nothing is already in flight:
+ *                   the result POST carries no job id, so two tickets
+ *                   out at once would make "it failed" unanswerable.
+ *   * `claimed`   — takes it, re-asserting the same conditions in the
+ *                   UPDATE. Postgres locks the row for the duration, so
+ *                   a second poll arriving at the same instant matches
+ *                   nothing rather than handing out the ticket twice.
+ *
+ * The final SELECT reports whether the key was good separately from
+ * whether there was work, because "wrong key" and "nothing to print"
+ * have to stay distinguishable to us even though the printer is told
+ * the same thing either way.
  */
-export async function claimNextJob(storeSlug: string): Promise<ClaimedJob | null> {
-  const now = new Date();
-  const stale = new Date(now.getTime() - RECLAIM_MS);
+export async function pollForWork(storeSlug: string, key: string): Promise<PollResult> {
+  if (!key) return { authorised: false };
 
-  /*
-   * Is anything already out with the printer?
-   *
-   * This has to be asked about the SHOP, not about each row. Asking row by
-   * row — "find a ticket that is not itself claimed" — happily hands over
-   * the second ticket while the first is still in flight, which is exactly
-   * the ambiguity one-at-a-time exists to prevent: the result POST names
-   * no job, so two outstanding tickets make "it failed" unanswerable.
-   *
-   * A claim older than the reclaim window does not count as in flight, so
-   * a printer that died holding a ticket cannot wedge the queue.
-   */
-  const inFlight = await prisma.printJob.count({
-    where: { storeSlug, printedAt: null, failedAt: null, claimedAt: { gte: stale } },
-  });
-  if (inFlight > 0) return null;
+  const rows = await prisma.$queryRaw<
+    { authorised: boolean; job_id: string | null; body: string | null }[]
+  >`
+    WITH shop AS (
+      SELECT "storeSlug"
+      FROM "StoreSettings"
+      WHERE "storeSlug" = ${storeSlug}
+        AND "printerKeyHash" = ${sha256(key)}
+    ),
+    seen AS (
+      UPDATE "StoreSettings" s
+      SET "printerSeenAt" = now()
+      WHERE s."storeSlug" IN (SELECT "storeSlug" FROM shop)
+        AND (
+          s."printerSeenAt" IS NULL
+          OR s."printerSeenAt" < now() - make_interval(secs => ${SEEN_WRITE_EVERY_MS / 1000}::float8)
+        )
+      RETURNING 1
+    ),
+    candidate AS (
+      SELECT j.id
+      FROM "PrintJob" j
+      WHERE j."storeSlug" IN (SELECT "storeSlug" FROM shop)
+        AND j."printedAt" IS NULL
+        AND j."failedAt" IS NULL
+        AND (
+          j."claimedAt" IS NULL
+          OR j."claimedAt" < now() - make_interval(secs => ${RECLAIM_MS / 1000}::float8)
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM "PrintJob" f
+          WHERE f."storeSlug" = j."storeSlug"
+            AND f."printedAt" IS NULL
+            AND f."failedAt" IS NULL
+            AND f."claimedAt" >= now() - make_interval(secs => ${RECLAIM_MS / 1000}::float8)
+        )
+      ORDER BY j."createdAt" ASC
+      LIMIT 1
+    ),
+    claimed AS (
+      UPDATE "PrintJob" p
+      SET "claimedAt" = now(), "attempts" = p."attempts" + 1
+      WHERE p.id IN (SELECT id FROM candidate)
+        AND p."printedAt" IS NULL
+        AND p."failedAt" IS NULL
+        AND (
+          p."claimedAt" IS NULL
+          OR p."claimedAt" < now() - make_interval(secs => ${RECLAIM_MS / 1000}::float8)
+        )
+      RETURNING p.id, p.body
+    )
+    SELECT
+      EXISTS (SELECT 1 FROM shop) AS authorised,
+      (SELECT id FROM claimed) AS job_id,
+      (SELECT body FROM claimed) AS body
+  `;
 
-  const candidate = await prisma.printJob.findFirst({
-    where: {
-      storeSlug,
-      printedAt: null,
-      failedAt: null,
-      OR: [{ claimedAt: null }, { claimedAt: { lt: stale } }],
-    },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, body: true, claimedAt: true },
-  });
-  if (!candidate) return null;
-
-  const claimed = await prisma.printJob.updateMany({
-    where: {
-      id: candidate.id,
-      printedAt: null,
-      failedAt: null,
-      // Exactly the row we looked at, in exactly the state we looked at it
-      // in. If another poll claimed it in between, this matches nothing.
-      claimedAt: candidate.claimedAt,
-    },
-    data: { claimedAt: now, attempts: { increment: 1 } },
-  });
-  if (claimed.count === 0) return null;
-
-  return { id: candidate.id, body: candidate.body };
+  const row = rows[0];
+  if (!row?.authorised) return { authorised: false };
+  return {
+    authorised: true,
+    job: row.job_id && row.body ? { id: row.job_id, body: row.body } : null,
+  };
 }
 
 /**

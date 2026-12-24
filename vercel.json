@@ -3,7 +3,7 @@
   "crons": [
     {
       "path": "/api/cron/sweep-orders",
-      "schedule": "* * * * *"
+      "schedule": "*/5 * * * *"
     },
     {
       "path": "/api/cron/offers",

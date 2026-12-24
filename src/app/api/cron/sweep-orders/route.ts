@@ -14,8 +14,14 @@ import { sweepExpiredOrders } from "@/lib/orders/sweep";
  * the caller is a scheduler and has none. No secret set means the route
  * refuses everybody, which is the right way round.
  *
- * Point a scheduler at it every minute:
+ * Point a scheduler at it every FIVE minutes:
  *   curl -H "Authorization: Bearer $CRON_SECRET" https://…/api/cron/sweep-orders
+ *
+ * It used to run every minute, which is 1,440 database round trips a day
+ * to catch something with a thirty-minute fuse. That was a fifth of the
+ * database's whole monthly allowance spent on a query that almost always
+ * matches no rows — and it helped exhaust it the night the shop went
+ * dark. Five minutes is still six times finer than it needs to be.
  */
 
 export const dynamic = "force-dynamic";

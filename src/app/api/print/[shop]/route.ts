@@ -1,9 +1,9 @@
 import { isStoreSlug } from "@/lib/stores";
 import { printRequestInfo, readPrintResult } from "@/lib/printing/epos";
 import {
-  claimNextJob,
-  printerBelongsTo,
   notePrinterRejected,
+  pollForWork,
+  printerBelongsTo,
   recordPrintResult,
   touchPrinterSeen,
 } from "@/lib/printing/queue";
@@ -71,6 +71,31 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
   }
 
   const key = form.get("ID") ?? "";
+  const connection = form.get("ConnectionType");
+
+  /* ------------------------------------------------- "anything for me?"
+   *
+   * Handled first and whole, because it is the only request that
+   * repeats forever. Checking the key, noting the printer is alive and
+   * finding the next ticket all happen in ONE database operation — see
+   * pollForWork. Done as separate Prisma calls it was four, and four
+   * round trips every 1.4 seconds is what exhausted the database's
+   * monthly allowance and took the site down.
+   */
+  if (connection === "GetRequest") {
+    const poll = await pollForWork(shop, key);
+    if (!poll.authorised) {
+      await notePrinterRejected(shop);
+      return nothingToPrint();
+    }
+    return poll.job ? ticketResponse(printRequestInfo([poll.job.body])) : nothingToPrint();
+  }
+
+  /*
+   * Everything else happens at most once per ticket printed, so it is
+   * left as plain Prisma calls: clarity is worth more than an operation
+   * nobody makes a thousand times an hour.
+   */
   if (!(await printerBelongsTo(shop, key))) {
     /*
      * Answered as though idle, not as 401.
@@ -92,20 +117,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ sho
 
   await touchPrinterSeen(shop);
 
-  const connection = form.get("ConnectionType");
-
   // ------------------------------------------------- "how did that go?"
   if (connection === "SetResponse") {
     const { ok, code } = readPrintResult(form.get("ResponseFile") ?? "");
     await recordPrintResult(shop, ok, code);
     return nothingToPrint();
-  }
-
-  // ----------------------------------------------- "anything for me?"
-  if (connection === "GetRequest") {
-    const job = await claimNextJob(shop);
-    if (!job) return nothingToPrint();
-    return ticketResponse(printRequestInfo([job.body]));
   }
 
   // Status Notification and anything else Epson adds later. Being polled is
