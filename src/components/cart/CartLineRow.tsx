@@ -12,10 +12,13 @@ export type CartLineView = {
   /**
    * The section it came from.
    *
-   * Not decoration. The printed menu calls a gyro just "Chicken", so a basket
-   * line reading "Chicken · $9.99" could be the gyro, the platter or the
-   * sandwich — and the customer only finds out at the counter. The menu cards
-   * carry the section above the name for the same reason.
+   * Not decoration, and originally the only thing that worked: the menu was
+   * built from the printed board, which lists a gyro as just "Chicken", so a
+   * basket line reading "Chicken · $9.99" could be the gyro, the platter or
+   * the sandwich — and the customer only found out at the counter. The names
+   * themselves say which they are now, so this is redundancy rather than the
+   * sole answer. It stays: a basket is read in a hurry, and two signals cost
+   * one line. The menu cards carry the section for the same reason.
    */
   categoryName: string;
   imagePath: string;

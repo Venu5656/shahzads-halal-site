@@ -22,7 +22,7 @@ export type CheckoutPreview = {
 export type CheckoutLine = {
   id: string;
   name: string;
-  /** The section, because the menu calls a gyro just "Chicken". */
+  /** The section. Belt and braces now that the names say "Chicken Gyro". */
   categoryName: string;
   imagePath: string;
   quantity: number;

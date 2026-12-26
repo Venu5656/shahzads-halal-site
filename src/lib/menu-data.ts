@@ -315,7 +315,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "chicken-kofta-kabab-over-rice",
-    name: "Chicken Kofta Kabab",
+    name: "Chicken Kofta Kabab over Rice",
     category: "Signature Platters",
     imagePath: "/img/menu/plate/chicken-kofta-kabab-over-rice.webp",
     description:
@@ -326,7 +326,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "chicken-chapli-kabab",
-    name: "Chicken Chapli Kabab",
+    name: "Chicken Chapli Kabab over Rice",
     category: "Signature Platters",
     imagePath: "/img/menu/plate/chicken-chapli-kabab.webp",
     description: "Spiced chicken chapli patties over rice with a crisp side salad.",
@@ -346,7 +346,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "beef-chapli-kabab-rice",
-    name: "Beef Chapli Kabab",
+    name: "Beef Chapli Kabab over Rice",
     category: "Signature Platters",
     imagePath: "/img/menu/plate/beef-chapli-kabab-rice.webp",
     description: "Savory beef chapli kebabs over seasoned rice with a crisp side salad.",
@@ -356,7 +356,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "mix-platter",
-    name: "Lamb & Chicken Mix",
+    name: "Lamb & Chicken Mix over Rice",
     category: "Signature Platters",
     imagePath: "/img/menu/plate/mix-platter.webp",
     description:
@@ -367,7 +367,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "chapli-kabab-mix",
-    name: "Chapli Kabab Mix",
+    name: "Chapli Kabab Mix over Rice",
     category: "Signature Platters",
     imagePath: "/img/menu/plate/chapli-kabab-mix.webp",
     description: "Chicken and beef chapli kebabs together over rice, with salad.",
@@ -396,7 +396,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   // "Pita · salad · sauces | Add Fries & Soda +$5"
   {
     slug: "chicken-gyro",
-    name: "Chicken",
+    name: "Chicken Gyro",
     category: "Gyros",
     imagePath: "/img/menu/plate/chicken-gyro.webp",
     description: "Chopped chicken, lettuce, tomato and sauce wrapped in warm pita.",
@@ -406,7 +406,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "lamb-gyro",
-    name: "Lamb",
+    name: "Lamb Gyro",
     category: "Gyros",
     imagePath: "/img/menu/cutout/lamb-gyro.webp",
     description: "Lamb with salad in pita — white, hot, tahini, buffalo or green.",
@@ -416,7 +416,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "combo-gyro",
-    name: "Chicken & Lamb",
+    name: "Chicken & Lamb Gyro",
     category: "Gyros",
     imagePath: "/img/menu/plate/combo-gyro.webp",
     description: "Chicken and lamb together in warm pita with salad and your sauce.",
@@ -446,7 +446,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "kofta-kabab-gyro",
-    name: "Kofta Kabab",
+    name: "Kofta Kabab Gyro",
     category: "Gyros",
     imagePath: "/img/menu/plate/kofta-kabab-gyro.webp",
     description: "Ground chicken kofta with salad, wrapped in warm pita.",
@@ -456,7 +456,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "chicken-chapli-gyro",
-    name: "Chicken Chapli",
+    name: "Chicken Chapli Gyro",
     category: "Gyros",
     imagePath: "/img/menu/plate/chicken-chapli-gyro.webp",
     description: "Spiced chicken chapli patty in pita with salad and sauce.",
@@ -466,7 +466,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "mix-chapli-gyro",
-    name: "Mix Chapli",
+    name: "Mix Chapli Gyro",
     category: "Gyros",
     imagePath: "/img/menu/plate/mix-chapli-gyro.webp",
     description: "Chicken and beef chapli together in pita with salad.",
@@ -476,7 +476,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
   },
   {
     slug: "beef-chapli-gyro",
-    name: "Beef Chapli",
+    name: "Beef Chapli Gyro",
     category: "Gyros",
     imagePath: "/img/menu/plate/beef-chapli-gyro.webp",
     description: "Beef chapli patty in warm pita with salad and your sauce.",

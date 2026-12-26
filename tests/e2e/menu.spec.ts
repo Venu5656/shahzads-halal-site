@@ -110,10 +110,10 @@ test("shows the real prices, and marks the ones that vary", async ({ page }) => 
   await expect(wings).toContainText("from");
   await expect(wings).toContainText("$9.99");
 
-  await findDish(page, "Lamb & Chicken Mix");
+  await findDish(page, "Lamb & Chicken Mix over Rice");
   const platter = page
     .locator("article")
-    .filter({ has: page.getByRole("heading", { name: "Lamb & Chicken Mix" }) });
+    .filter({ has: page.getByRole("heading", { name: "Lamb & Chicken Mix over Rice" }) });
   await expect(platter).toContainText("$13.99");
 });
 
@@ -206,7 +206,7 @@ test("says the platter extras and what each one adds", async ({ page }) => {
 });
 
 test("offers sauce on the side where a sauce belongs, and not elsewhere", async ({ page }) => {
-  await openItem(page, "Lamb");
+  await openItem(page, "Lamb Gyro");
   await expect(page.getByText("Extra sauce on the side")).toBeVisible();
 
   await openItem(page, "Waffle Fries");
@@ -335,8 +335,8 @@ test("the homepage teaser is the real menu now", async ({ page }) => {
   // the menu shows one section at a time now.
   for (const [name, price] of [
     ["Falafel on Pita", "$8.99"],
-    ["Beef Chapli Kabab", "$13.99"],
-    ["Chapli Kabab Mix", "$13.99"],
+    ["Beef Chapli Kabab over Rice", "$13.99"],
+    ["Chapli Kabab Mix over Rice", "$13.99"],
     ["Double Cheese Burger", "$10.99"],
     ["Baklava", "$5.99"],
   ] as const) {

@@ -258,6 +258,82 @@ export async function setStock(itemId: string, mode: StockMode): Promise<ManageR
   };
 }
 
+export const MAX_NAME = 60;
+const MIN_NAME = 2;
+
+/**
+ * Renames a dish.
+ *
+ * Added because half the menu was named for its meat alone — the Gyros
+ * section listed "Chicken", "Lamb", "Mix Chapli" — which reads correctly
+ * on a printed board, where the heading is always a hand's width above the
+ * item, and nowhere else. A phone shows a single card from a search
+ * result, a shared link, a cart line, an order confirmation or a kitchen
+ * ticket, and every one of those shows the name with no section above it.
+ * "Mix Chapli" on a ticket does not say which of the two Mix Chaplis it is.
+ *
+ * A name already taken by another dish is refused rather than allowed. It
+ * is the one validation here that is not about length, and it exists for
+ * the kitchen rather than the website: two live items reading the same
+ * puts two indistinguishable lines on a ticket, and the cook cannot ask
+ * the paper which one the customer meant. The check is against live items
+ * only — a retired dish keeps its name and a new one may reuse it.
+ *
+ * The slug is deliberately NOT regenerated. It is in the page URL, in
+ * whatever QR codes and shared links exist, and in the blob path of every
+ * photograph already uploaded; a rename is the owner fixing how a dish
+ * reads, not a request to break its address. So the lamb gyro stays at
+ * /menu/lamb-gyro whatever it ends up being called.
+ */
+export async function setName(itemId: string, text: string): Promise<ManageResult> {
+  const user = await requireRole(BACK_OFFICE_ROLES);
+  const meta = await requestMeta();
+
+  const next = text.replace(/\s+/g, " ").trim();
+  if (next.length < MIN_NAME) {
+    return { ok: false, error: "A dish needs a name." };
+  }
+  if (next.length > MAX_NAME) {
+    return { ok: false, error: `That is longer than ${MAX_NAME} characters.` };
+  }
+
+  const item = await prisma.menuItem.findUnique({
+    where: { id: itemId },
+    select: { id: true, name: true },
+  });
+  if (!item) return { ok: false, error: "That item is no longer on the menu." };
+  if (item.name === next) return { ok: true, message: `It is already called that.` };
+
+  const clash = await prisma.menuItem.findFirst({
+    where: { name: next, isActive: true, id: { not: item.id } },
+    select: { category: { select: { name: true } } },
+  });
+  if (clash) {
+    return {
+      ok: false,
+      error: `${clash.category.name} already has a dish called that. Two of the same name on a ticket cannot be told apart.`,
+    };
+  }
+
+  await prisma.$transaction([
+    prisma.menuItem.update({ where: { id: item.id }, data: { name: next } }),
+    prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: "menu.name",
+        entityType: "MenuItem",
+        entityId: item.id,
+        oldValue: { name: item.name },
+        newValue: { name: next },
+        ipHash: meta.ipHash,
+      },
+    }),
+  ]);
+
+  revalidateMenu();
+  return { ok: true, message: `Now called ${next}.` };
+}
+
 export const MAX_DESCRIPTION = 300;
 const MIN_DESCRIPTION = 10;
 
@@ -393,4 +469,9 @@ function revalidateMenu() {
   revalidatePath("/menu");
   revalidatePath("/menu/[slug]", "page");
   revalidatePath("/");
+  // And the manager's own list, which prints the name, the stock state and
+  // "price last changed" — all three of which these functions move. Without
+  // it a rename saves correctly and the heading above the box goes on
+  // showing the old name until something else causes a navigation.
+  revalidatePath("/admin");
 }

@@ -3,7 +3,7 @@ import { PrismaClient } from "@prisma/client";
 import { hashPassword } from "../../src/lib/auth/password";
 
 /**
- * Changing what a dish says, from the manager.
+ * Changing what a dish is called and what it says, from the manager.
  *
  * The round trip is the test that matters, the same as it is for price: words
  * typed behind the counter have to come out on the page a customer reads. A
@@ -41,6 +41,11 @@ async function snapshot(slug: string) {
 async function restore(slug: string, description: string) {
   await prisma.menuItem.update({ where: { slug }, data: { description } });
   await prisma.auditLog.deleteMany({ where: { action: "menu.description" } });
+}
+
+async function restoreName(slug: string, name: string) {
+  await prisma.menuItem.update({ where: { slug }, data: { name } });
+  await prisma.auditLog.deleteMany({ where: { action: "menu.name" } });
 }
 
 async function wipeOwner() {
@@ -88,7 +93,7 @@ test("rewrites what a dish says, and the customer sees it", async ({ page }) => 
   try {
     await signIn(page);
     const row = rowFor(page, before.name);
-    await row.getByRole("button", { name: "Words and photo" }).click();
+    await row.getByRole("button", { name: "Name, words and photo" }).click();
     const box = row.getByLabel("What it says on the menu");
     await expect(box).toHaveValue(before.description);
     await box.fill(fresh);
@@ -112,7 +117,7 @@ test("refuses a description that is too short to be one", async ({ page }) => {
   try {
     await signIn(page);
     const row = rowFor(page, before.name);
-    await row.getByRole("button", { name: "Words and photo" }).click();
+    await row.getByRole("button", { name: "Name, words and photo" }).click();
     await row.getByLabel("What it says on the menu").fill("Nice");
     await row.getByRole("button", { name: "Save words" }).click();
 
@@ -132,7 +137,7 @@ test("leaves a record of who changed the words", async ({ page }) => {
   try {
     await signIn(page);
     const row = rowFor(page, before.name);
-    await row.getByRole("button", { name: "Words and photo" }).click();
+    await row.getByRole("button", { name: "Name, words and photo" }).click();
     await row.getByLabel("What it says on the menu").fill(fresh);
     await row.getByRole("button", { name: "Save words" }).click();
     await expect(page.getByText(`${before.name} updated.`)).toBeVisible();
@@ -165,4 +170,107 @@ test("a customer cannot change a description", async ({ page, request }) => {
     failOnStatusCode: false,
   });
   expect((await snapshot(slug)).description).toBe(before.description);
+});
+
+
+/*
+ * Renaming.
+ *
+ * Added when half the menu turned out to be named for its meat alone — the
+ * Gyros section listed "Chicken", "Lamb", "Mix Chapli" — which reads on a
+ * printed board and nowhere a phone shows a single card. Fixing the twelve
+ * names was a migration; being able to fix the thirteenth without a deploy
+ * is this.
+ */
+
+test("renames a dish, and the new name reaches the customer", async ({ page }) => {
+  const { slug } = who();
+  const before = await snapshot(slug);
+  const fresh = `${before.name} ${Date.now() % 100000}`;
+
+  try {
+    await signIn(page);
+    const row = rowFor(page, before.name);
+    await row.getByRole("button", { name: "Name, words and photo" }).click();
+    const box = row.getByLabel("Name on the menu");
+    await expect(box).toHaveValue(before.name);
+    await box.fill(fresh);
+    await row.getByRole("button", { name: "Save name" }).click();
+
+    await expect(page.getByText(`Now called ${fresh}.`)).toBeVisible();
+    expect((await snapshot(slug)).name).toBe(fresh);
+
+    /*
+     * At the SAME address. The slug is in shared links, in whatever QR codes
+     * exist and in the blob path of every photo already uploaded, so a rename
+     * that moved the page would be a rename that broke it.
+     */
+    await page.goto(`/menu/${slug}`);
+    await expect(page.locator("main")).toContainText(fresh);
+  } finally {
+    await restoreName(slug, before.name);
+  }
+});
+
+test("refuses a name another dish is already using", async ({ page }) => {
+  const { slug } = who();
+  const before = await snapshot(slug);
+  // A dish that certainly exists and certainly is not this one.
+  const taken = "Chicken over Rice";
+  expect(before.name).not.toBe(taken);
+
+  try {
+    await signIn(page);
+    const row = rowFor(page, before.name);
+    await row.getByRole("button", { name: "Name, words and photo" }).click();
+    await row.getByLabel("Name on the menu").fill(taken);
+    await row.getByRole("button", { name: "Save name" }).click();
+
+    // Refused for the kitchen's sake: two live dishes reading the same put
+    // two indistinguishable lines on a ticket.
+    await expect(row.getByRole("alert")).toContainText(/already has a dish called that/i);
+    expect((await snapshot(slug)).name).toBe(before.name);
+  } finally {
+    await restoreName(slug, before.name);
+  }
+});
+
+test("leaves a record of what a dish used to be called", async ({ page }) => {
+  const { slug } = who();
+  const before = await snapshot(slug);
+  const fresh = `${before.name} ${Date.now() % 100000}`;
+
+  try {
+    await signIn(page);
+    const row = rowFor(page, before.name);
+    await row.getByRole("button", { name: "Name, words and photo" }).click();
+    await row.getByLabel("Name on the menu").fill(fresh);
+    await row.getByRole("button", { name: "Save name" }).click();
+    await expect(page.getByText(`Now called ${fresh}.`)).toBeVisible();
+
+    const log = await prisma.auditLog.findFirst({
+      where: { action: "menu.name", entityId: before.id },
+      orderBy: { createdAt: "desc" },
+    });
+    expect(log).not.toBeNull();
+    // The old name, which is the question somebody actually asks six months
+    // later when a dish stops matching the printed board.
+    expect(JSON.stringify(log?.oldValue)).toContain(before.name);
+  } finally {
+    await restoreName(slug, before.name);
+  }
+});
+
+test("a customer cannot rename a dish", async ({ page, request }) => {
+  const { slug } = who();
+  const before = await snapshot(slug);
+
+  await page.goto("/admin");
+  await expect(page).toHaveURL(/\/login/);
+
+  await request.post("/admin", {
+    form: { itemId: before.id, name: "Signed out and renaming anyway" },
+    failOnStatusCode: false,
+  });
+  expect((await snapshot(slug)).name).toBe(before.name);
 });

@@ -1,7 +1,7 @@
 "use server";
 
 import { field, type FormState } from "@/lib/auth/schemas";
-import { setDescription, setPhoto, setPrice, setStock } from "./manage";
+import { setDescription, setName, setPhoto, setPrice, setStock } from "./manage";
 import { STOCK_MODES, type StockMode } from "./stock";
 import { isStoreSlug, type StoreSlug } from "@/lib/stores";
 
@@ -43,6 +43,15 @@ export async function saveStock(_prev: FormState, form: FormData): Promise<FormS
 
   const result = await setStock(itemId, mode as StockMode);
   return result.ok ? { notice: result.message } : { error: result.error };
+}
+
+export async function saveName(_prev: FormState, form: FormData): Promise<FormState> {
+  const itemId = field(form, "itemId") ?? "";
+  const name = field(form, "name") ?? "";
+  if (!itemId) return { error: "Nothing to save." };
+
+  const result = await setName(itemId, name);
+  return result.ok ? { notice: result.message } : { error: result.error, values: { name } };
 }
 
 export async function saveDescription(_prev: FormState, form: FormData): Promise<FormState> {

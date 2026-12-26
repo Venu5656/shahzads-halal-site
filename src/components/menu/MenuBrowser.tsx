@@ -298,8 +298,13 @@ function ItemCard({
       </div>
 
       <div className="flex flex-1 flex-col p-3.5 sm:p-5">
-        {/* The printed menu names a gyro just "Chicken", so the section it
-            came from has to travel with the name. */}
+        {/* The section it came from, above the name.
+            This used to be load-bearing: the menu was built from the printed
+            board, where a gyro was listed as just "Chicken", so the section
+            was the only thing telling a card apart from the platter of the
+            same meat. The names carry their own ending now ("Chicken Gyro"),
+            so this is no longer the only signal — but it stays, because it is
+            also how somebody scanning a long section knows where they are. */}
         <p className="mb-1 text-[10px] font-bold tracking-[0.14em] uppercase text-gold sm:text-[12px] sm:tracking-[0.16em]">
           {categoryName}
         </p>
