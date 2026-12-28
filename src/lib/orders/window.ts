@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { prisma } from "@/lib/db";
 import { fmtHour, nyNow, orderingStatus } from "@/lib/hours";
 import { STORES, type StoreSlug } from "@/lib/stores";
@@ -92,13 +93,26 @@ export async function orderingWindow(storeSlug: StoreSlug): Promise<OrderingWind
  * that answer does not change at closing time: a shop we do not take
  * orders for is one we never take orders for, whatever the clock says.
  */
-export async function shopTakesOrders(storeSlug: StoreSlug): Promise<boolean> {
+/*
+ * Memoised per request, because two things ask it on the same page.
+ *
+ * The header needs it to decide whether to offer a basket at all, and the
+ * menu and dish pages need it for the same reason one level down — so a
+ * single view of /menu asked the identical question twice and paid for it
+ * twice. React's `cache` is the whole fix: same request, one round trip.
+ *
+ * Not cached ACROSS requests. This is the switch that decides whether a
+ * shop can be checked out with, and the day Sayreville goes live somebody
+ * will flip it and immediately reload to check — a stale answer there
+ * reads as the deploy having failed.
+ */
+export const shopTakesOrders = cache(async (storeSlug: StoreSlug): Promise<boolean> => {
   const settings = await prisma.storeSettings.findUnique({
     where: { storeSlug },
     select: { takesOrdersHere: true },
   });
   return settings?.takesOrdersHere ?? false;
-}
+});
 
 /**
  * The shops this system actually takes orders for.

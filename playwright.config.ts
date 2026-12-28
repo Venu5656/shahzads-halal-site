@@ -65,6 +65,23 @@ export default defineConfig({
     timeout: 180_000,
     env: {
       /*
+       * No menu cache in the suite.
+       *
+       * Several tests set a dish sold out or unpriced by writing straight to
+       * Postgres, which is behind the app's back and busts no tag — so a
+       * cached menu would serve them the old rows. See MENU_CACHE_SECONDS
+       * in src/lib/menu/queries.ts, which carries the longer note.
+       *
+       * Overridable on purpose, so the cached path can still be exercised
+       * deliberately rather than being unreachable from the suite:
+       *
+       *     MENU_CACHE_SECONDS=3600 npx playwright test dish-editing
+       *
+       * which is the run that proves updateTag really does invalidate an
+       * unstable_cache entry — the one property this whole layer rests on.
+       */
+      MENU_CACHE_SECONDS: process.env.MENU_CACHE_SECONDS ?? "0",
+      /*
        * A webhook secret, and deliberately no secret key.
        *
        * `stripeConfigured()` reads STRIPE_SECRET_KEY, so the checkout stays

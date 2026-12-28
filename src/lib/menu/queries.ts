@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/db";
 import { DEFAULT_STORE, type StoreSlug } from "@/lib/stores";
 import type { PricedItem } from "./pricing";
@@ -8,9 +9,23 @@ import type { PricedItem } from "./pricing";
  * Reading the menu.
  *
  * Everything the customer sees comes from here, never from the seed module —
- * so a price edited in the manager area is live immediately. The queries are
- * memoised per request with React's `cache`, so a page that needs the menu
- * twice still makes one round trip.
+ * so a price edited in the manager area is live immediately. Two layers of
+ * caching sit in front of the database, and they do different jobs:
+ *
+ *   * React's `cache` memoises WITHIN one request, so a page that needs the
+ *     menu twice still makes one round trip.
+ *   * `unstable_cache` memoises ACROSS requests, under the tag that
+ *     revalidateMenu busts. This is the one that matters to the bill: a
+ *     nested `include` costs one SQL statement per relation level, so
+ *     reading the menu is seven operations, and the homepage, the menu and
+ *     every dish page each paid them on every view.
+ *
+ * `unstable_cache` rather than `use cache`, for two reasons that both
+ * decide it: `use cache` needs `cacheComponents: true`, which forbids the
+ * `runtime` export that the printer's route depends on, and its cache keys
+ * include the build id — so every deployment would start with a cold menu.
+ * Next's own documentation points non-`fetch` data that must survive a
+ * deployment at `unstable_cache`, which is exactly this.
  *
  * Every read takes a SHOP, because the three shops do not charge the same.
  * The shop is applied in one place — toView swaps basePriceCents for that
@@ -39,10 +54,19 @@ export type MenuCategoryView = {
   items: MenuItemView[];
 };
 
-/** Scoped to one shop, so at most one row comes back per item. */
-const includeFor = (store: StoreSlug) =>
+/**
+ * The option and price shape every read needs, scoped to one shop so at
+ * most one price row comes back per item.
+ *
+ * Split in two because Prisma issues a separate SQL statement per relation
+ * level: asking each item for its `category` is a seventh query, and
+ * getMenu already STARTED from the categories, so it was fetching rows it
+ * was holding. getMenu uses the lean shape and passes the category down;
+ * the single-item reads keep it, because for them it is the only way to
+ * learn which section a dish is in.
+ */
+const baseInclude = (store: StoreSlug) =>
   ({
-    category: { select: { name: true, slug: true } },
     storePrices: { where: { storeSlug: store }, select: { priceCents: true } },
     optionGroups: {
       orderBy: { sortOrder: "asc" },
@@ -59,13 +83,19 @@ const includeFor = (store: StoreSlug) =>
     },
   }) as const;
 
+/** With the dish's own category, for reads that do not come via a category. */
+const includeFor = (store: StoreSlug) =>
+  ({ ...baseInclude(store), category: { select: { name: true, slug: true } } }) as const;
+
 type ItemRow = Awaited<
   ReturnType<
-    typeof prisma.menuItem.findFirstOrThrow<{ include: ReturnType<typeof includeFor> }>
+    typeof prisma.menuItem.findFirstOrThrow<{ include: ReturnType<typeof baseInclude> }>
   >
 >;
 
-function toView(row: ItemRow): MenuItemView {
+type Section = { name: string; slug: string };
+
+function toView(row: ItemRow, category: Section): MenuItemView {
   // The shop's own price where it has one, the counter price otherwise. The
   // include is already scoped to one shop, so there is never a second row to
   // choose between.
@@ -82,8 +112,8 @@ function toView(row: ItemRow): MenuItemView {
     outOfStockUntil: row.outOfStockUntil,
     badge: row.badge,
     tags: row.tags,
-    categoryName: row.category.name,
-    categorySlug: row.category.slug,
+    categoryName: category.name,
+    categorySlug: category.slug,
     optionGroups: row.optionGroups
       .filter((link) => link.optionGroup.isActive)
       .map((link) => ({
@@ -104,6 +134,110 @@ function toView(row: ItemRow): MenuItemView {
 }
 
 /**
+ * The tag revalidateMenu busts. One tag for the whole menu rather than one
+ * per dish: every write that moves a price, a name, a photo, the words or
+ * the stock state already goes through that one function, and a menu small
+ * enough to print on a board is not worth invalidating a dish at a time.
+ */
+export const MENU_TAG = "menu";
+
+/**
+ * How long the menu may be served from cache, and the one number that
+ * switches the whole layer off.
+ *
+ * The end-to-end suite sets this to 0, for the same reason it sets
+ * NEXT_PUBLIC_LIVE_REFRESH_MS to 0: a handful of its tests set a dish sold
+ * out or unpriced by writing to the database DIRECTLY, behind the app's
+ * back, and nothing then busts the tag — so they would read a cached menu
+ * and fail for a reason that has nothing to do with what they are testing.
+ *
+ * That is a fair description of the risk this cache carries in general.
+ * Every write the app itself makes goes through revalidateMenu, but
+ * `prisma/seed.ts` and `scripts/store-prices.mjs` write from outside the
+ * server process, where neither updateTag nor this module can reach — so
+ * after running either of those the menu can be up to this long stale, and
+ * no redeploy clears it, because unstable_cache entries outlive a
+ * deployment by design. An hour is the backstop for exactly that case.
+ *
+ * Read at module load, so it cannot be flipped by accident per request.
+ */
+const CACHE_SECONDS = Number(process.env.MENU_CACHE_SECONDS ?? 3600);
+
+/**
+ * What goes INTO the cache, which is not quite what comes out of it.
+ *
+ * unstable_cache stores its value with `JSON.stringify`, so a Date goes in
+ * as an object and comes back as a string — and `outOfStockUntil` is read
+ * with `.getTime()` by isSoldOut, which would mean a TypeError on every
+ * cache hit and no error at all in development until the first one lands.
+ * So the cached shape carries epoch milliseconds and getMenu revives them.
+ *
+ * It is the ONLY Date on a MenuItemView, which is the only reason this is
+ * a two-line transform rather than a serialisation layer.
+ */
+type StoredItem = Omit<MenuItemView, "outOfStockUntil"> & { outOfStockUntil: number | null };
+type StoredCategory = Omit<MenuCategoryView, "items"> & { items: StoredItem[] };
+
+const toStored = (item: MenuItemView): StoredItem => ({
+  ...item,
+  outOfStockUntil: item.outOfStockUntil?.getTime() ?? null,
+});
+
+const revive = (item: StoredItem): MenuItemView => ({
+  ...item,
+  outOfStockUntil: item.outOfStockUntil === null ? null : new Date(item.outOfStockUntil),
+});
+
+/**
+ * The six statements, behind the tag.
+ *
+ * `revalidate` is an hour and the tag is the real mechanism. The tag is
+ * what makes an edit land immediately; the hour is insurance against a tag
+ * that somehow does not propagate, because a menu stuck on last week's
+ * prices is the one failure mode here that costs real money. An hour is
+ * long enough that it costs almost nothing — at this shop's traffic it is
+ * a couple of dozen refreshes a day — and short enough that nobody is
+ * selling at the wrong price for a shift.
+ *
+ * **A sold-out timer still expires on its own.** What is cached is the
+ * `outOfStockUntil` INSTANT, not the verdict; isSoldOut compares it
+ * against the clock at render time, outside this cache. So "off tonight"
+ * comes back by itself at close, from a cached menu, with no write and no
+ * invalidation — which is the whole reason that column is a timestamp.
+ */
+const readMenu = async (store: StoreSlug): Promise<StoredCategory[]> => {
+  const categories = await prisma.category.findMany({
+    where: { isActive: true, items: { some: { isActive: true } } },
+    orderBy: { sortOrder: "asc" },
+    include: {
+      items: {
+        where: { isActive: true },
+        orderBy: { sortOrder: "asc" },
+        include: baseInclude(store),
+      },
+    },
+  });
+
+  return categories.map((category) => ({
+    id: category.id,
+    name: category.name,
+    slug: category.slug,
+    items: category.items.map((item) =>
+      toStored(toView(item, { name: category.name, slug: category.slug })),
+    ),
+  }));
+};
+
+/** Zero means no cache layer at all, rather than a zero-second one. */
+const cachedMenu =
+  CACHE_SECONDS > 0
+    ? unstable_cache(readMenu, ["menu-by-store"], {
+        tags: [MENU_TAG],
+        revalidate: CACHE_SECONDS,
+      })
+    : readMenu;
+
+/**
  * Every live item, grouped by category, in menu order, priced for one shop.
  *
  * The shop defaults rather than being required, so a caller that genuinely has
@@ -112,23 +246,10 @@ function toView(row: ItemRow): MenuItemView {
  */
 export const getMenu = cache(
   async (store: StoreSlug = DEFAULT_STORE): Promise<MenuCategoryView[]> => {
-    const categories = await prisma.category.findMany({
-      where: { isActive: true, items: { some: { isActive: true } } },
-      orderBy: { sortOrder: "asc" },
-      include: {
-        items: {
-          where: { isActive: true },
-          orderBy: { sortOrder: "asc" },
-          include: includeFor(store),
-        },
-      },
-    });
-
+    const categories = await cachedMenu(store);
     return categories.map((category) => ({
-      id: category.id,
-      name: category.name,
-      slug: category.slug,
-      items: category.items.map(toView),
+      ...category,
+      items: category.items.map(revive),
     }));
   },
 );
@@ -141,18 +262,39 @@ export const getMenuItems = cache(
   },
 );
 
+/** One dish, behind the same tag. Six statements on a miss; see cachedMenu. */
+const readItem = async (slug: string, store: StoreSlug): Promise<StoredItem | null> => {
+  const row = await prisma.menuItem.findFirst({
+    where: { slug, isActive: true },
+    include: includeFor(store),
+  });
+  return row ? toStored(toView(row, row.category)) : null;
+};
+
+const cachedItem =
+  CACHE_SECONDS > 0
+    ? unstable_cache(readItem, ["menu-item-by-slug"], {
+        tags: [MENU_TAG],
+        revalidate: CACHE_SECONDS,
+      })
+    : readItem;
+
 export const getMenuItem = cache(
   async (slug: string, store: StoreSlug = DEFAULT_STORE): Promise<MenuItemView | null> => {
-    const row = await prisma.menuItem.findFirst({
-      where: { slug, isActive: true },
-      include: includeFor(store),
-    });
-    return row ? toView(row) : null;
+    const stored = await cachedItem(slug, store);
+    return stored ? revive(stored) : null;
   },
 );
 
 /**
  * The items behind a set of slugs, read fresh and priced for one shop.
+ *
+ * Deliberately NOT cached, unlike the two above. This is what the basket
+ * re-prices itself from on every read, and the basket is the surface a
+ * customer is about to pay from — the few operations a cache would save
+ * here are not worth being the one place that could show a stale price at
+ * the moment money moves. The browse paths can afford to be a tag behind;
+ * the till cannot.
  */
 export async function getPricedItemsBySlug(
   slugs: string[],
@@ -163,5 +305,5 @@ export async function getPricedItemsBySlug(
     where: { slug: { in: slugs }, isActive: true },
     include: includeFor(store),
   });
-  return new Map(rows.map((row) => [row.slug, toView(row)]));
+  return new Map(rows.map((row) => [row.slug, toView(row, row.category)]));
 }

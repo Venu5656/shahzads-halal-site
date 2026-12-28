@@ -1,10 +1,11 @@
 import "server-only";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, updateTag } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requestMeta } from "@/lib/auth/request";
 import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { parseDollarsToCents } from "@/lib/money";
 import { STORES, type StoreSlug } from "@/lib/stores";
+import { MENU_TAG } from "./queries";
 import { stockStateFor, type StockMode } from "./stock";
 import { preparePhoto } from "./photo";
 import { put } from "@vercel/blob";
@@ -466,6 +467,31 @@ export async function setPhoto(itemId: string, file: File): Promise<ManageResult
  * the menu does not quietly leave a sold-out dish on sale.
  */
 function revalidateMenu() {
+  /*
+   * The data cache first, and it is the one that actually matters now.
+   *
+   * getMenu and getMenuItem sit behind MENU_TAG because reading the menu
+   * is seven SQL statements and every page view was paying them. That
+   * makes THIS line the thing standing between a price Shahzad just typed
+   * and a customer still being shown the old one — revalidatePath clears
+   * the rendered route, which is not the same thing and would leave the
+   * cached rows underneath it untouched.
+   *
+   * Every function in this file that moves a price, a name, the words, the
+   * photo or the stock state calls revalidateMenu, which is why there is
+   * one tag rather than one per field.
+   *
+   * `updateTag`, NOT `revalidateTag`. They are not alternatives here.
+   * revalidateTag marks the data stale and then serves the stale copy
+   * while it refreshes in the background — so Shahzad would save a price,
+   * the page would come back showing the old one, and he would type it
+   * again. updateTag is the read-your-own-writes version and exists for
+   * exactly this: a person who just pressed Save looking straight at the
+   * thing they saved. It is only callable from a Server Action, which
+   * every caller of this function is (src/lib/menu/actions.ts).
+   */
+  updateTag(MENU_TAG);
+
   revalidatePath("/menu");
   revalidatePath("/menu/[slug]", "page");
   revalidatePath("/");
