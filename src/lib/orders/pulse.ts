@@ -99,6 +99,15 @@ export async function orderPulse(orderNumber: string, userId: string): Promise<s
  * Returns null when there is no usable session, which the caller turns
  * into the same 204 the slow path produces — the signal that tells a
  * tablet to stop polling for the night.
+ *
+ * **`now() AT TIME ZONE 'UTC'`, not `now()`.** Prisma maps DateTime to
+ * `timestamp without time zone` and writes UTC into it, but `now()` is a
+ * `timestamptz` — so comparing the two makes Postgres read the stored
+ * value in the SERVER's timezone. On a server set to America/New_York
+ * that reads every stored expiry as five hours later than it is, and an
+ * expired session goes on being accepted for the rest of the evening.
+ * Converting now() to a naive UTC timestamp compares like with like and
+ * stops the answer depending on a database setting nobody here controls.
  */
 export async function kitchenPulseByToken(
   token: string,
@@ -114,7 +123,7 @@ export async function kitchenPulseByToken(
       FROM "KitchenSession"
       WHERE "id" = ${sha256(token)}
         AND "serviceDay" = ${serviceDay}
-        AND "expiresAt" > now()
+        AND "expiresAt" > (now() AT TIME ZONE 'UTC')
     )
     SELECT
       session."storeSlug",
