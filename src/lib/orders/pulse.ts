@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { isStoreSlug, type StoreSlug } from "@/lib/stores";
+import { DEFAULT_STORE, isStoreSlug, type StoreSlug } from "@/lib/stores";
 import { sha256 } from "@/lib/auth/crypto";
 
 /**
@@ -141,6 +141,90 @@ export async function kitchenPulseByToken(
 
   return {
     storeSlug: row.storeSlug,
+    pulse: { v: `${Number(row.orders)}:${row.latest?.getTime() ?? 0}` },
+  };
+}
+
+/**
+ * The manager's whole pulse — the login, the role AND the queue — in ONE
+ * database operation.
+ *
+ * The tablet got this treatment and the manager's copy of the same screen
+ * did not, for a reason that turned out to be an accident rather than a
+ * decision. The fast path above is gated on there being no `?shop=`, and
+ * `/admin/orders` always sends one — so every manager poll fell through to
+ * the slow path and paid two operations to answer the question the tablet
+ * answers in one: `getCurrentUser` to resolve the session, then
+ * `queuePulse` to aggregate.
+ *
+ * Two every fifteen seconds for as long as a tab is left open is about
+ * 350,000 operations a month, and a manager's tab is left open the way
+ * tabs are. Halving it is the single cheapest thing left in the budget.
+ *
+ * Everything the slow path checked is still checked, in the same order:
+ *
+ *   * the session row must exist and not have expired;
+ *   * `disabledAt` must be null — the break-glass in validateSessionToken
+ *     that ends every session an account holds on its next request, which
+ *     a fast path quietly skipping would turn into a fast path that
+ *     outlives a revoked login;
+ *   * the role must be MANAGER or OWNER. A CUSTOMER, or a STAFF row left
+ *     over from the old model, gets no rows and the caller answers 204.
+ *
+ * What it deliberately does NOT do is slide the session's expiry forward.
+ * The slow path does, and on a path that runs four times a minute that is
+ * a write to move a date thirty days into the future. Any real page load
+ * still slides it, so a manager would have to watch an unchanging queue
+ * for fifteen days without a single navigation to notice.
+ *
+ * Which shop is decided in TypeScript rather than in the SQL, because for
+ * a back-office role choosing a shop is navigation and not a permission
+ * decision — an unrecognised slug falls back to the default exactly as
+ * decideKitchenAccess does, rather than refusing.
+ *
+ * **It is only safe to call when there is no PIN session on the request.**
+ * A PIN outranks a login, and a `?shop=` that disagrees with the PIN's own
+ * shop has to be refused as `wrong-shop`; that is decideKitchenAccess's
+ * job, and this function cannot see the PIN to do it. The route handler
+ * enforces that ordering.
+ */
+export async function managerPulseByToken(
+  token: string,
+  requestedSlug: string | null | undefined,
+): Promise<{ storeSlug: StoreSlug; pulse: QueuePulse } | null> {
+  if (!token || token.length > 128) return null;
+
+  const storeSlug: StoreSlug =
+    requestedSlug && isStoreSlug(requestedSlug) ? requestedSlug : DEFAULT_STORE;
+
+  const rows = await prisma.$queryRaw<{ orders: bigint; latest: Date | null }[]>`
+    WITH manager AS (
+      SELECT 1 AS ok
+      FROM "Session" s
+      JOIN "User" u ON u."id" = s."userId"
+      WHERE s."id" = ${sha256(token)}
+        AND s."expiresAt" > (now() AT TIME ZONE 'UTC')
+        AND u."disabledAt" IS NULL
+        AND u."role" IN ('MANAGER', 'OWNER')
+    )
+    SELECT
+      count(o.*) AS orders,
+      max(o."updatedAt") AS latest
+    FROM manager
+    LEFT JOIN "Order" o
+      ON o."storeSlug" = ${storeSlug}
+     AND o."status" IN ('PAID', 'CONFIRMED', 'PREPARING', 'READY')
+    GROUP BY manager.ok
+  `;
+
+  const row = rows[0];
+  if (!row) return null;
+
+  return {
+    storeSlug,
+    // Spelled exactly as queuePulse spells it. If these two ever disagreed,
+    // a manager switching between the fast and slow path mid-session would
+    // see one phantom refresh — or, far worse, stop seeing real ones.
     pulse: { v: `${Number(row.orders)}:${row.latest?.getTime() ?? 0}` },
   };
 }
