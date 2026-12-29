@@ -81,6 +81,16 @@ export default defineConfig({
        * unstable_cache entry — the one property this whole layer rests on.
        */
       MENU_CACHE_SECONDS: process.env.MENU_CACHE_SECONDS ?? "0",
+
+      /*
+       * A cron secret, so the sweep's own route can be exercised.
+       *
+       * The route answers 404 to everybody when this is unset, which is the
+       * right default and also means the sweep had no test at all until the
+       * raw-SQL rewrite gave it one worth having. Local-only and worthless
+       * off this machine.
+       */
+      CRON_SECRET: "e2e-only-cron-secret-not-a-real-one",
       /*
        * A webhook secret, and deliberately no secret key.
        *
