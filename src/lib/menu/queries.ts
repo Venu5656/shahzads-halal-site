@@ -153,11 +153,22 @@ export const MENU_TAG = "menu";
  *
  * That is a fair description of the risk this cache carries in general.
  * Every write the app itself makes goes through revalidateMenu, but
- * `prisma/seed.ts` and `scripts/store-prices.mjs` write from outside the
- * server process, where neither updateTag nor this module can reach — so
- * after running either of those the menu can be up to this long stale, and
- * no redeploy clears it, because unstable_cache entries outlive a
- * deployment by design. An hour is the backstop for exactly that case.
+ * `prisma/seed.ts`, `scripts/store-prices.mjs` and any data migration write
+ * from outside the server process, where neither updateTag nor this module
+ * can reach. After one of those the menu can be up to this long stale, and
+ * an hour is the backstop for exactly that case.
+ *
+ * **Do not count on a deployment to clear it, in either direction.**
+ * unstable_cache builds its key from `cb.toString()` — the cached
+ * function's own compiled source — plus the key parts and the arguments
+ * (see `fixedKey` in next/dist/server/web/spec-extension/unstable-cache.js).
+ * There is no build id in it, so nothing guarantees a fresh start; but
+ * minified identifiers shift between builds, so in practice a deploy
+ * usually does begin cold. Measured once, on 2026-12-29: the migration that
+ * renamed the six sauce pots took effect on the live site immediately,
+ * with no tag bust and no waiting. Useful, and not a mechanism to rely on —
+ * a build that happens to emit this function identically would go on
+ * serving the old entry, and nothing would say so.
  *
  * Read at module load, so it cannot be flipped by accident per request.
  */
