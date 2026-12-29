@@ -812,7 +812,29 @@ export const MENU_ITEMS: SeedMenuItem[] = [
  */
 const EXTRA_SAUCES: SeedMenuItem[] = SAUCES.map((sauce) => ({
   slug: `dip-${sauce.slug}`,
-  name: sauce.name,
+  /*
+   * "White Sauce", not "White" — and the suffix is added HERE rather than in
+   * SAUCES, which is the whole point.
+   *
+   * `sauce.name` is also the label on the sauce picker and on the homepage,
+   * where it sits under a heading that already says Sauce; "White Sauce
+   * Sauce" is not an improvement and neither is a picker that shouts. What
+   * needed fixing is only the ITEM, because an item name is the one string
+   * that has to stand up with nothing around it.
+   *
+   * The kitchen ticket is why. It prints `${quantity}x ${name}` and a chosen
+   * sauce as `  - ${name}`, so a platter with white sauce and a pot of white
+   * sauce used to come off the printer as:
+   *
+   *     1x Chicken over Rice
+   *       - White
+   *     1x White
+   *
+   * — two lines that differ by an indent and mean entirely different things,
+   * on a ticket that already carries a `- White` under nearly every dish.
+   * Now the last line reads `1x White Sauce` and answers for itself.
+   */
+  name: `${sauce.name} Sauce`,
   category: "Sides" as const,
   imagePath: `/img/menu/extras/dip-${sauce.slug}.svg`,
   description: sauce.description,
