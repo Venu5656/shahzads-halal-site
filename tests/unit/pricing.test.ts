@@ -27,8 +27,8 @@ function platter(overrides: Partial<PricedItem> = {}): PricedItem {
         minSelect: 1,
         maxSelect: 1,
         options: [
-          { id: "o_regular", slug: "regular-rice", name: "Regular rice", priceCents: 0, isAvailable: true },
-          { id: "o_spicy", slug: "spicy-rice", name: "Spicy rice", priceCents: 0, isAvailable: true },
+          { id: "o_regular", slug: "regular-rice", name: "Regular rice", priceCents: 0, isAvailable: true, imagePath: null },
+          { id: "o_spicy", slug: "spicy-rice", name: "Spicy rice", priceCents: 0, isAvailable: true, imagePath: null },
         ],
       },
       {
@@ -38,10 +38,10 @@ function platter(overrides: Partial<PricedItem> = {}): PricedItem {
         minSelect: 0,
         maxSelect: 3,
         options: [
-          { id: "o_white", slug: "white-sauce", name: "White Sauce", priceCents: 0, isAvailable: true },
-          { id: "o_hot", slug: "hot-sauce", name: "Hot Sauce", priceCents: 0, isAvailable: true },
-          { id: "o_green", slug: "green-sauce", name: "Green Sauce", priceCents: 0, isAvailable: true },
-          { id: "o_bbq", slug: "bbq", name: "BBQ", priceCents: 0, isAvailable: true },
+          { id: "o_white", slug: "white-sauce", name: "White Sauce", priceCents: 0, isAvailable: true, imagePath: null },
+          { id: "o_hot", slug: "hot-sauce", name: "Hot Sauce", priceCents: 0, isAvailable: true, imagePath: null },
+          { id: "o_green", slug: "green-sauce", name: "Green Sauce", priceCents: 0, isAvailable: true, imagePath: null },
+          { id: "o_bbq", slug: "bbq", name: "BBQ", priceCents: 0, isAvailable: true, imagePath: null },
         ],
       },
       {
@@ -51,9 +51,9 @@ function platter(overrides: Partial<PricedItem> = {}): PricedItem {
         minSelect: 0,
         maxSelect: 4,
         options: [
-          { id: "o_protein", slug: "extra-protein", name: "Extra protein", priceCents: 300, isAvailable: true },
-          { id: "o_fries", slug: "add-fries", name: "Add fries", priceCents: 200, isAvailable: true },
-          { id: "o_pita", slug: "add-pita", name: "Add pita", priceCents: 200, isAvailable: true },
+          { id: "o_protein", slug: "extra-protein", name: "Extra protein", priceCents: 300, isAvailable: true, imagePath: null },
+          { id: "o_fries", slug: "add-fries", name: "Add fries", priceCents: 200, isAvailable: true, imagePath: null },
+          { id: "o_pita", slug: "add-pita", name: "Add pita", priceCents: 200, isAvailable: true, imagePath: null },
         ],
       },
     ],
@@ -78,9 +78,9 @@ function wings(overrides: Partial<PricedItem> = {}): PricedItem {
         minSelect: 1,
         maxSelect: 1,
         options: [
-          { id: "o_6", slug: "6-pc", name: "6 pc", priceCents: 0, isAvailable: true },
-          { id: "o_12", slug: "12-pc", name: "12 pc", priceCents: 800, isAvailable: true },
-          { id: "o_21", slug: "21-pc", name: "21 pc", priceCents: 2200, isAvailable: true },
+          { id: "o_6", slug: "6-pc", name: "6 pc", priceCents: 0, isAvailable: true, imagePath: null },
+          { id: "o_12", slug: "12-pc", name: "12 pc", priceCents: 800, isAvailable: true, imagePath: null },
+          { id: "o_21", slug: "21-pc", name: "21 pc", priceCents: 2200, isAvailable: true, imagePath: null },
         ],
       },
       {
@@ -90,8 +90,8 @@ function wings(overrides: Partial<PricedItem> = {}): PricedItem {
         minSelect: 1,
         maxSelect: 1,
         options: [
-          { id: "o_hot", slug: "hot", name: "Hot", priceCents: 0, isAvailable: true },
-          { id: "o_bbq", slug: "bbq", name: "BBQ", priceCents: 0, isAvailable: true },
+          { id: "o_hot", slug: "hot", name: "Hot", priceCents: 0, isAvailable: true, imagePath: null },
+          { id: "o_bbq", slug: "bbq", name: "BBQ", priceCents: 0, isAvailable: true, imagePath: null },
         ],
       },
     ],
@@ -248,8 +248,8 @@ describe("startingPriceCents", () => {
   it("adds up when the cheapest required option costs something", () => {
     const item = wings();
     item.optionGroups[0]!.options = [
-      { id: "o_12", slug: "12-pc", name: "12 pc", priceCents: 800, isAvailable: true },
-      { id: "o_21", slug: "21-pc", name: "21 pc", priceCents: 2200, isAvailable: true },
+      { id: "o_12", slug: "12-pc", name: "12 pc", priceCents: 800, isAvailable: true, imagePath: null },
+      { id: "o_21", slug: "21-pc", name: "21 pc", priceCents: 2200, isAvailable: true, imagePath: null },
     ];
     expect(startingPriceCents(item)).toBe(1799);
   });

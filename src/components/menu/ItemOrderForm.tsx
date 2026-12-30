@@ -87,6 +87,26 @@ export function ItemOrderForm({ item }: { item: PricedItem }) {
         // list of five reads as a restriction that is not there.
         const uncapped = group.maxSelect >= group.options.length;
 
+        /*
+         * A grid of photographs instead of a list of names, when the group
+         * has pictures.
+         *
+         * Only the cans do. Ten flavours as full-width rows is about 520px
+         * of scrolling on a phone to answer a question nobody is really
+         * reading — by the time somebody is here they have decided they
+         * want a drink and are recognising a brand, not discovering one.
+         * You see maroon and know it is Dr Pepper before the word arrives.
+         * Three across turns ten rows into four.
+         *
+         * `some`, not `every`: a group half-photographed should still show
+         * its pictures rather than fall back to text for all of them, and a
+         * tile with no photo keeps its name and simply has no picture.
+         * Sauces, rice and sizes have none at all and stay the list they
+         * should be — a sauce is a word, and the swatch beside it already
+         * does what a photograph would.
+         */
+        const asGrid = group.options.some((o) => o.imagePath);
+
         return (
           <fieldset key={group.id} className="border-0 p-0">
             <legend className="mb-2 flex flex-wrap items-baseline gap-2">
@@ -103,11 +123,80 @@ export function ItemOrderForm({ item }: { item: PricedItem }) {
               </span>
             </legend>
 
-            <div className="flex flex-col gap-1.5">
+            <div className={asGrid ? "grid grid-cols-3 gap-2" : "flex flex-col gap-1.5"}>
               {group.options.map((option) => {
                 const on = chosen.has(option.id);
                 const atMax = !single && !on && pickedHere >= group.maxSelect;
                 const swatch = SAUCE_SWATCHES[option.slug];
+
+                if (asGrid) {
+                  return (
+                    <label
+                      key={option.id}
+                      className="flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border px-1.5 pt-2.5 pb-2 text-center"
+                      style={{
+                        borderColor: on ? "var(--accent)" : "var(--line)",
+                        background: on ? "rgb(226 58 47 / 0.08)" : "transparent",
+                        opacity: atMax || !option.isAvailable ? 0.45 : 1,
+                      }}
+                    >
+                      {/* The real control, kept rather than faked: the tile
+                          is the affordance but a radio is what a keyboard
+                          and a screen reader need, and `sr-only` leaves it
+                          focusable. */}
+                      <input
+                        type={single ? "radio" : "checkbox"}
+                        name={`group-${group.slug}`}
+                        checked={on}
+                        disabled={atMax || !option.isAvailable}
+                        onChange={() => toggle(group.maxSelect, groupIds, option.id)}
+                        className="sr-only"
+                      />
+                      {option.imagePath ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={option.imagePath}
+                          alt=""
+                          loading="lazy"
+                          decoding="async"
+                          /*
+                           * Height-constrained, because a drink is tall and
+                           * thin and a square box would leave it tiny.
+                           *
+                           * The height was 88px, picked on the belief that
+                           * the grid had to stay cheaper than the list it
+                           * replaced. Measured on a 430px phone, that was
+                           * not true and never had been: a text row is
+                           * 57.6px of pitch, so ten of them come to 570px —
+                           * and the grid at 88px came to 574px. It was
+                           * buying nothing with the smaller picture.
+                           *
+                           * So the grid is not a way to save scrolling. It
+                           * is a way to answer the question faster, and it
+                           * only does that if the drink is recognisable.
+                           * At 88px a Snapple bottle was drawn 31px wide —
+                           * the aspect ratio is 142:400, far narrower than
+                           * a can, so the same height makes a much smaller
+                           * picture. 112px draws the bottle at 40px and a
+                           * can at 62px, for 670px of grid: 100px more
+                           * scrolling than the list, spent on the one
+                           * thing the grid is for.
+                           */
+                          className="h-[112px] w-auto max-w-full object-contain"
+                        />
+                      ) : (
+                        <span className="h-[88px]" aria-hidden="true" />
+                      )}
+                      <span className="text-[12.5px] leading-tight">{option.name}</span>
+                      {option.priceCents > 0 && (
+                        <span className="text-[12px] font-semibold opacity-80">
+                          +{formatCents(option.priceCents)}
+                        </span>
+                      )}
+                    </label>
+                  );
+                }
+
                 return (
                   <label
                     key={option.id}

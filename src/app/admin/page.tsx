@@ -4,6 +4,8 @@ import "../kuro.css";
 import { PriceForm } from "@/components/admin/PriceForm";
 import { StockForm } from "@/components/admin/StockForm";
 import { DishForm } from "@/components/admin/DishForm";
+import { FlavourStock } from "@/components/admin/FlavourStock";
+import { RefreshMenu } from "@/components/admin/RefreshMenu";
 import { logout } from "@/lib/auth/actions";
 import { BACK_OFFICE_ROLES, requireRole } from "@/lib/auth/dal";
 import { listForManager, priceAt } from "@/lib/menu/manage";
@@ -131,6 +133,7 @@ export default async function AdminPage({
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            <RefreshMenu />
             <form action={logout}>
               <button
                 type="submit"
@@ -310,6 +313,8 @@ export default async function AdminPage({
                         ownPrice={shop === null || item.storePrices[shop] !== undefined}
                       />
                       <StockForm itemId={item.id} mode={mode} />
+                      {/* Only the handful of dishes that have choices. */}
+                      <FlavourStock groups={item.flavourGroups} />
                       <DishForm
                         itemId={item.id}
                         itemName={item.name}

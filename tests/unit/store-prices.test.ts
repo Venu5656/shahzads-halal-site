@@ -28,6 +28,7 @@ const dish = (over: Partial<ManagedItem> = {}): ManagedItem => ({
   isAvailable: true,
   outOfStockUntil: null,
   lastPriceChangeAt: null,
+  flavourGroups: [],
   description: "",
   imagePath: "",
   ...over,

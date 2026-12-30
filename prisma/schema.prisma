@@ -487,6 +487,10 @@ model Option {
   optionGroup   OptionGroup @relation(fields: [optionGroupId], references: [id], onDelete: Cascade)
   name          String
   slug          String
+  /// A picture of this choice, for the groups where recognising it beats
+  /// reading it — the ten cans of soda. Null everywhere else, and the picker
+  /// falls back to a list of names when a group has no pictures at all.
+  imagePath     String?
   /// Surcharge in cents; 0 for free choices such as sauces.
   priceCents    Int         @default(0)
   isAvailable   Boolean     @default(true)

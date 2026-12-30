@@ -90,6 +90,11 @@ export type SeedOption = {
   name: string;
   /** Added to the item's base price, in cents. */
   priceCents: number;
+  /**
+   * A photograph of this choice, for the groups worth showing rather than
+   * listing. Only the cans have one; see the note on soda-flavour.
+   */
+  imagePath?: string;
 };
 
 export type SeedOptionGroup = {
@@ -103,6 +108,15 @@ export type SeedOptionGroup = {
 
 const sauceOptions = (priceCents: number): SeedOption[] =>
   CHOOSABLE_SAUCES.map((s) => ({ slug: s.slug, name: s.name, priceCents }));
+
+/**
+ * A drink option's photograph, as committed by `scripts/drink-photos.mjs`.
+ *
+ * The slug is the filename, so the only way to get this wrong is to name an
+ * option before its photo exists — which the e2e test catches, because the
+ * picker then asks the browser for a tile that 404s.
+ */
+const drinkPhoto = (slug: string) => `/img/menu/drinks/${slug}.webp`;
 
 export const OPTION_GROUPS: SeedOptionGroup[] = [
   {
@@ -236,16 +250,72 @@ export const OPTION_GROUPS: SeedOptionGroup[] = [
       { slug: "lg", name: "Lg", priceCents: 200 },
     ],
   },
+  /*
+   * Every cold can, and the one glass bottle, under a single item.
+   *
+   * The alternative was a card each, and at ten drinks that would have made
+   * Beverages the biggest section on a fifty-six item menu — $1.99 cans
+   * carrying the same weight on the page as a $13.99 platter. Nobody browses
+   * drinks: by the time somebody is here they have decided they want one and
+   * are only choosing a brand, which is recognition rather than discovery.
+   * So it is one card and a picker.
+   *
+   * Every one of them is $1.99, which is why no option carries a surcharge —
+   * the glass Mexican Coke and the 8.4oz Palestina included. If that ever
+   * stops being true, priceCents is per option and the picker already shows
+   * the difference.
+   *
+   * The ticket reads `1x Soda` then `  - Dr Pepper`, which is unambiguous
+   * because no flavour here is also the name of an item. That is the trap
+   * the sauce pots fell into; see 20261229030000_a_pot_of_sauce_says_sauce.
+   */
   {
     slug: "soda-flavour",
     name: "Which one",
     minSelect: 1,
     maxSelect: 1,
     options: [
-      { slug: "coke", name: "Coke", priceCents: 0 },
-      { slug: "diet-coke", name: "Diet Coke", priceCents: 0 },
-      { slug: "sprite", name: "Sprite", priceCents: 0 },
-      { slug: "ginger-ale", name: "Ginger Ale", priceCents: 0 },
+      { slug: "coke", name: "Coke", priceCents: 0, imagePath: drinkPhoto("coke") },
+      { slug: "diet-coke", name: "Diet Coke", priceCents: 0, imagePath: drinkPhoto("diet-coke") },
+      { slug: "sprite", name: "Sprite", priceCents: 0, imagePath: drinkPhoto("sprite") },
+      { slug: "ginger-ale", name: "Ginger Ale", priceCents: 0, imagePath: drinkPhoto("ginger-ale") },
+      { slug: "dr-pepper", name: "Dr Pepper", priceCents: 0, imagePath: drinkPhoto("dr-pepper") },
+      { slug: "sunkist-orange", name: "Sunkist Orange", priceCents: 0, imagePath: drinkPhoto("sunkist-orange") },
+      { slug: "cc-pineapple", name: "C&C Pineapple", priceCents: 0, imagePath: drinkPhoto("cc-pineapple") },
+      { slug: "brisk-lemon-iced-tea", name: "Brisk Lemon Iced Tea", priceCents: 0, imagePath: drinkPhoto("brisk-lemon-iced-tea") },
+      { slug: "palestina-cola", name: "Palestina Cola", priceCents: 0, imagePath: drinkPhoto("palestina-cola") },
+      // Named for the glass on purpose: it is the one drink here a runner
+      // has to reach for somewhere different, and the ticket is where they
+      // find that out.
+      { slug: "mexican-coke", name: "Mexican Coke (Glass)", priceCents: 0, imagePath: drinkPhoto("mexican-coke") },
+    ],
+  },
+  /*
+   * Snapple could not be chosen at all before this.
+   *
+   * Its description read "Whatever flavour the fridge is holding", and the
+   * ticket printed `1x Snapple` with nothing under it — so the customer did
+   * not pick and the runner guessed. That is the same fault as `1x Mix
+   * Chapli`, and it was hiding in a drink rather than a dish.
+   */
+  {
+    slug: "snapple-flavour",
+    name: "Which one",
+    minSelect: 1,
+    maxSelect: 1,
+    /*
+     * Pictured, like the sodas, and for the same reason: Snapple is a
+     * label you recognise rather than a name you read. Seven rows of text
+     * is most of a phone screen; seven bottles is three rows.
+     */
+    options: [
+      { slug: "lemon-tea", name: "Lemon Tea", priceCents: 0, imagePath: drinkPhoto("lemon-tea") },
+      { slug: "peach-tea", name: "Peach Tea", priceCents: 0, imagePath: drinkPhoto("peach-tea") },
+      { slug: "raspberry-tea", name: "Raspberry Tea", priceCents: 0, imagePath: drinkPhoto("raspberry-tea") },
+      { slug: "mango-madness", name: "Mango Madness", priceCents: 0, imagePath: drinkPhoto("mango-madness") },
+      { slug: "kiwi-strawberry", name: "Kiwi Strawberry", priceCents: 0, imagePath: drinkPhoto("kiwi-strawberry") },
+      { slug: "orangeade", name: "Orangeade", priceCents: 0, imagePath: drinkPhoto("orangeade") },
+      { slug: "snapple-apple", name: "Snapple Apple", priceCents: 0, imagePath: drinkPhoto("snapple-apple") },
     ],
   },
   {
@@ -784,7 +854,7 @@ export const MENU_ITEMS: SeedMenuItem[] = [
     name: "Soda",
     category: "Beverages",
     imagePath: "/img/menu/extras/drink-soda.svg",
-    description: "Coke, Diet Coke, Sprite or Ginger Ale.",
+    description: "Coke, Dr Pepper, Sprite, Sunkist and more — pick one.",
     basePriceCents: 199,
     tags: [{ kind: "veg", label: "Veggie" }],
     optionGroups: ["soda-flavour"],
@@ -794,10 +864,13 @@ export const MENU_ITEMS: SeedMenuItem[] = [
     name: "Snapple",
     category: "Beverages",
     imagePath: "/img/menu/extras/drink-snapple.svg",
-    description: "Whatever flavour the fridge is holding.",
-    basePriceCents: 299,
+    description: "Real brewed tea and real juice. Seven flavours.",
+    // $3.99. The seed said $2.99 and the row in production said $1.99;
+    // neither was the price being charged. See the a_can_you_can_see
+    // migration, which corrected the row.
+    basePriceCents: 399,
     tags: [{ kind: "veg", label: "Veggie" }],
-    optionGroups: [],
+    optionGroups: ["snapple-flavour"],
   },
 ];
 

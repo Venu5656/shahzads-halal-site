@@ -146,6 +146,66 @@ test("sells dips and drinks as their own items", async ({ page }) => {
 });
 
 
+test("shows the drinks as a grid of photographs, and words as a list", async ({ page }) => {
+  /*
+   * Ten flavours as full-width rows is about 520px of scrolling on a phone
+   * to answer a question nobody is really reading — by the time somebody is
+   * in the drinks they have decided they want one and are recognising a
+   * brand, not discovering one. Three across turns ten rows into four.
+   *
+   * The pictures are what make that work, so this asserts they are actually
+   * there. A silent fall back to a list of names would still pass every
+   * other test in this file.
+   */
+  const tiles = page.locator("main label, dialog label").filter({ has: page.locator("img") });
+
+  await openItem(page, "Soda");
+  await expect(tiles).toHaveCount(10);
+
+  /*
+   * And the radio survived being hidden behind the tile. The picture is the
+   * affordance, but a keyboard and a screen reader need the real control —
+   * faking it with a div would have looked identical here and been
+   * unusable without a mouse.
+   */
+  await expect(page.getByRole("radio", { name: "Dr Pepper", exact: true })).toHaveCount(1);
+
+  // Seven bottles, same grid. These are the awkward photographs: dark tea
+  // behind clear plastic, which is what the generator's keying gets wrong
+  // when it gets anything wrong.
+  await openItem(page, "Snapple");
+  await expect(tiles).toHaveCount(7);
+  await expect(page.getByRole("radio", { name: "Peach Tea", exact: true })).toHaveCount(1);
+
+  /*
+   * Every tile actually decoded. `src` alone proves nothing: a typo in a
+   * slug, or a photo that was never generated, still renders an <img> with
+   * a plausible URL and leaves a blank square in the grid. naturalWidth is
+   * zero unless the browser really got the file.
+   */
+  const loaded = await tiles.locator("img").evaluateAll((imgs) =>
+    imgs.map((img) => ({
+      src: new URL((img as HTMLImageElement).src).pathname,
+      width: (img as HTMLImageElement).naturalWidth,
+    })),
+  );
+  expect(loaded).toHaveLength(7);
+  for (const img of loaded) {
+    expect(img.src).toMatch(/^\/img\/menu\/drinks\/[a-z0-9-]+\.webp$/);
+    expect(img.width, `${img.src} did not load`).toBeGreaterThan(0);
+  }
+
+  /*
+   * A group of words stays a list. Pictures are right for a brand you
+   * recognise and wrong for a choice you have to read, so the grid must be
+   * something a group opts into by having photographs — not the new
+   * default that quietly reflows the sauces.
+   */
+  await openItem(page, "Chicken over Rice");
+  await expect(page.getByRole("radio", { name: "Spicy rice", exact: true })).toHaveCount(1);
+  await expect(tiles).toHaveCount(0);
+});
+
 test("a soda lists the flavours it comes in", async ({ page }) => {
   // The choice is made on DoorDash now, but a menu that does not say which
   // flavours exist is a worse menu than the board on the wall.
@@ -164,9 +224,18 @@ test("shows an unpriced item honestly instead of pretending", async ({ page }) =
   // with no counter price still quotes a shop's own price where it has one —
   // which is deliberate, and means clearing the counter price alone no longer
   // makes anything unpriced.
+  /*
+   * Read the price before clearing it, and put THAT back.
+   *
+   * This used to restore a hardcoded 199, which quietly meant the suite
+   * reset Snapple's price every time it ran — against whatever database it
+   * was pointed at. The owner put the price up to $3.99 and the next test
+   * run took it back down, which looked like the menu cache serving a
+   * stale page and was not.
+   */
   const snapple = await prisma.menuItem.findUniqueOrThrow({
     where: { slug: "snapple" },
-    select: { id: true, storePrices: true },
+    select: { id: true, basePriceCents: true, storePrices: true },
   });
   await prisma.menuItem.update({
     where: { slug: "snapple" },
@@ -185,7 +254,7 @@ test("shows an unpriced item honestly instead of pretending", async ({ page }) =
   } finally {
     await prisma.menuItem.update({
       where: { slug: "snapple" },
-      data: { basePriceCents: 199 },
+      data: { basePriceCents: snapple.basePriceCents },
     });
     await prisma.storePrice.createMany({
       data: snapple.storePrices.map((row) => ({

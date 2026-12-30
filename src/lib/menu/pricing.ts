@@ -16,6 +16,14 @@ export type PricedOption = {
   name: string;
   priceCents: number;
   isAvailable: boolean;
+  /**
+   * A photograph of this choice, where one exists.
+   *
+   * Null for nearly everything — a sauce or a rice style is a word, and a
+   * word is the right way to offer it. The cans have one, because ten
+   * drinks read as a grid of labels far faster than as ten lines of text.
+   */
+  imagePath: string | null;
 };
 
 export type PricedOptionGroup = {

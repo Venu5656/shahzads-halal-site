@@ -1,7 +1,15 @@
 "use server";
 
 import { field, type FormState } from "@/lib/auth/schemas";
-import { setDescription, setName, setPhoto, setPrice, setStock } from "./manage";
+import {
+  refreshMenu,
+  setDescription,
+  setName,
+  setOptionStock,
+  setPhoto,
+  setPrice,
+  setStock,
+} from "./manage";
 import { STOCK_MODES, type StockMode } from "./stock";
 import { isStoreSlug, type StoreSlug } from "@/lib/stores";
 
@@ -75,5 +83,37 @@ export async function savePhoto(_prev: FormState, form: FormData): Promise<FormS
   if (photo.size === 0) return { error: "Choose a photo first." };
 
   const result = await setPhoto(itemId, photo);
+  return result.ok ? { notice: result.message } : { error: result.error };
+}
+
+/**
+ * One flavour off, or back on.
+ *
+ * The value is the id and the direction together ("<id>:off") because the
+ * control is a single toggle button per flavour, and a button carries one
+ * value. Splitting them would mean a hidden input per row and a form per
+ * row; this is one form for the whole group.
+ */
+export async function saveOptionStock(_prev: FormState, form: FormData): Promise<FormState> {
+  const raw = field(form, "option") ?? "";
+  const [optionId, direction] = raw.split(":");
+  if (!optionId || (direction !== "on" && direction !== "off")) {
+    return { error: "Nothing to change." };
+  }
+  const result = await setOptionStock(optionId, direction === "on");
+  return result.ok ? { notice: result.message } : { error: result.error };
+}
+
+/**
+ * Re-read the menu from the database.
+ *
+ * Takes no input, which is the whole point — there is nothing to get wrong
+ * and nothing to craft. The role is still checked inside refreshMenu, for
+ * the same reason as every other action here: this is a public POST, and a
+ * cache a stranger can clear at will is a way to make the site do seven
+ * SQL statements per request.
+ */
+export async function refreshTheMenu(): Promise<FormState> {
+  const result = await refreshMenu();
   return result.ok ? { notice: result.message } : { error: result.error };
 }

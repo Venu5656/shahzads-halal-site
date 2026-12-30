@@ -46,6 +46,24 @@ export type ManagedItem = {
   lastPriceChangeAt: Date | null;
   description: string;
   imagePath: string;
+  /**
+   * The choices under this dish, so the manager can switch one off.
+   *
+   * Empty for most of the menu. It exists for the drinks: one Soda card
+   * carries ten cans and one Snapple card seven bottles, and running out of
+   * a single flavour is a nightly event. Without this the only lever is
+   * switching off every soda, which is a worse lie than the one it fixes.
+   */
+  flavourGroups: ManagedFlavourGroup[];
+};
+
+export type ManagedFlavourGroup = {
+  id: string;
+  name: string;
+  slug: string;
+  /** How many OTHER live dishes show this same group — see setOptionStock. */
+  sharedWith: number;
+  options: { id: string; name: string; isAvailable: boolean }[];
 };
 
 /** What a shop actually charges: its own price, or the counter price. */
@@ -75,6 +93,27 @@ export async function listForManager(): Promise<ManagedItem[]> {
         take: 1,
         select: { createdAt: true },
       },
+      optionGroups: {
+        orderBy: { sortOrder: "asc" },
+        select: {
+          optionGroup: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              isActive: true,
+              // Every option, not just the available ones: this is the
+              // screen where an unavailable one has to be switchable back.
+              options: {
+                orderBy: { sortOrder: "asc" },
+                select: { id: true, name: true, isAvailable: true },
+              },
+              // What else would be affected by switching one off.
+              _count: { select: { items: true } },
+            },
+          },
+        },
+      },
     },
   });
 
@@ -93,6 +132,19 @@ export async function listForManager(): Promise<ManagedItem[]> {
     lastPriceChangeAt: row.priceChanges[0]?.createdAt ?? null,
     description: row.description,
     imagePath: row.imagePath,
+    flavourGroups: row.optionGroups
+      .map((link) => link.optionGroup)
+      .filter((group) => group.isActive && group.options.length > 0)
+      .map((group) => ({
+        id: group.id,
+        name: group.name,
+        slug: group.slug,
+        // Minus this dish. Zero means switching a flavour off here affects
+        // nothing else, which is true of both drinks and is why they are
+        // the safe place to have built this.
+        sharedWith: Math.max(0, group._count.items - 1),
+        options: group.options,
+      })),
   }));
 }
 
@@ -256,6 +308,74 @@ export async function setStock(itemId: string, mode: StockMode): Promise<ManageR
   return {
     ok: true,
     message: mode === "in-stock" ? `${item.name} is back on.` : `${item.name} is off.`,
+  };
+}
+
+/**
+ * Switches one FLAVOUR off, or back on.
+ *
+ * The item-level control above answers "is there any soda?". This answers
+ * "is there any Dr Pepper?", and until the drinks got a picker there was no
+ * way to ask it: Shahzad's only lever was switching off every soda at once,
+ * which turns running out of one can into turning away every drink order.
+ *
+ * It is deliberately a plain on/off with no timer, unlike setStock. A dish
+ * runs out mid-service and comes back tomorrow, which is what "off tonight"
+ * is for; a flavour runs out because the case is empty and comes back when
+ * the delivery does, which is not a time anybody can name at 1 AM. A switch
+ * somebody has to remember to flip back is the right trade here, and the
+ * manager screen lists what is off so it cannot be forgotten quietly.
+ *
+ * **Switching a flavour off affects every dish that shows the same group.**
+ * For the two drinks that is nothing else — each owns its group outright —
+ * but `sauce-choice` is on most of the menu, so the screen says how many
+ * other dishes a group reaches before anybody taps it. Enforcing scope here
+ * rather than warning would mean per-dish option state, which is a bigger
+ * model than this shop needs.
+ */
+export async function setOptionStock(
+  optionId: string,
+  available: boolean,
+): Promise<ManageResult> {
+  const user = await requireRole(BACK_OFFICE_ROLES);
+  const meta = await requestMeta();
+
+  const option = await prisma.option.findUnique({
+    where: { id: optionId },
+    select: {
+      id: true,
+      name: true,
+      isAvailable: true,
+      optionGroup: { select: { name: true } },
+    },
+  });
+  if (!option) return { ok: false, error: "That choice is no longer on the menu." };
+
+  // Nothing to write, and nothing to log. Two taps on the same button should
+  // not leave two rows saying the same thing happened.
+  if (option.isAvailable === available) {
+    return { ok: true, message: available ? `${option.name} is on.` : `${option.name} is off.` };
+  }
+
+  await prisma.$transaction([
+    prisma.option.update({ where: { id: option.id }, data: { isAvailable: available } }),
+    prisma.auditLog.create({
+      data: {
+        actorId: user.id,
+        action: `menu.option.${available ? "on" : "off"}`,
+        entityType: "Option",
+        entityId: option.id,
+        oldValue: { name: option.name, isAvailable: option.isAvailable },
+        newValue: { name: option.name, isAvailable: available },
+        ipHash: meta.ipHash,
+      },
+    }),
+  ]);
+
+  revalidateMenu();
+  return {
+    ok: true,
+    message: available ? `${option.name} is back on.` : `${option.name} is off.`,
   };
 }
 
@@ -458,6 +578,36 @@ export async function setPhoto(itemId: string, file: File): Promise<ManageResult
     message: prepared.keyed
       ? `${item.name} has a new photo, with the background taken out.`
       : `${item.name} has a new photo.`,
+  };
+}
+
+/**
+ * Throws away the cached menu, without changing anything.
+ *
+ * Every other function in this file revalidates as a side effect of a write,
+ * which covers everything Shahzad does through this screen. It does NOT
+ * cover a write that happens outside the running server — a migration, a
+ * script, somebody with psql open. Those change the database and the cache
+ * never hears about it, so the site keeps serving the old menu for up to an
+ * hour with nothing on the screen to say so.
+ *
+ * That is not hypothetical. A migration set Snapple to $3.99 and the page
+ * went on saying $1.99; a rebuild did not clear it either, because the cache
+ * key is built from the compiled source of the function that reads the menu
+ * and that function had not changed. The deploy before it DID appear to
+ * clear the cache, which is worse — it means the behaviour cannot be relied
+ * on in either direction.
+ *
+ * So this is the button that makes it a decision rather than a coincidence.
+ * It writes nothing and records nothing, because nothing changed: the data
+ * was already in the database, and this only stops us lying about it.
+ */
+export async function refreshMenu(): Promise<ManageResult> {
+  await requireRole(BACK_OFFICE_ROLES);
+  revalidateMenu();
+  return {
+    ok: true,
+    message: "The menu has been re-read from the database.",
   };
 }
 

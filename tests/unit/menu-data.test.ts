@@ -156,7 +156,10 @@ describe("menu data", () => {
       // BEVERAGES
       water: 199,
       soda: 199,
-      snapple: 299,
+      // $3.99, from the owner — the printed menu says $2.99 and the board
+      // has not caught up. See 20261229080000_a_can_you_can_see, which
+      // corrected the row production was actually charging from.
+      snapple: 399,
       // EXTRA SAUCES
       "dip-white-sauce": 75,
       "dip-hot-sauce": 75,

@@ -128,6 +128,7 @@ function toView(row: ItemRow, category: Section): MenuItemView {
           name: option.name,
           priceCents: option.priceCents,
           isAvailable: option.isAvailable,
+          imagePath: option.imagePath,
         })),
       })),
   };
